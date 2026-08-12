@@ -29,7 +29,10 @@ type DailyStat = Record<StatKey, number> & {
   date: string
 }
 
+type Theme = 'light' | 'dark'
+
 const entriesApiPath = '/api/entries'
+const themeStorageKey = 'training-log:theme'
 
 const chartMetrics: Array<{
   key: StatKey
@@ -90,6 +93,16 @@ const formatDurationSeconds = (seconds: number) => {
   }
 
   return `${minutes}:${String(remainingSeconds).padStart(2, '0')}`
+}
+
+const formatPace = (distanceKm: number, time: string) => {
+  const seconds = parseDurationSeconds(time)
+
+  if (seconds === null || distanceKm <= 0) {
+    return ''
+  }
+
+  return `${formatDurationSeconds(Math.round(seconds / distanceKm))} /km`
 }
 
 const sumDistance = (currentDistance: number, nextDistance: number) =>
@@ -159,14 +172,33 @@ const formatDate = (date: string) => {
 const formatStatValue = (value: number, unit: string) =>
   `${value.toLocaleString(undefined, { maximumFractionDigits: 2 })}${unit ? ` ${unit}` : ''}`
 
+const getPreferredTheme = (): Theme => {
+  const storedTheme = window.localStorage.getItem(themeStorageKey)
+
+  if (storedTheme === 'light' || storedTheme === 'dark') {
+    return storedTheme
+  }
+
+  return window.matchMedia('(prefers-color-scheme: dark)').matches
+    ? 'dark'
+    : 'light'
+}
+
 function App() {
   const [entries, setEntries] = useState<TrainingEntry[]>([])
+  const [theme, setTheme] = useState<Theme>(getPreferredTheme)
   const [form, setForm] = useState<TrainingForm>(defaultForm)
   const [error, setError] = useState('')
   const [loadError, setLoadError] = useState('')
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editForm, setEditForm] = useState<TrainingForm>(defaultForm)
   const [editError, setEditError] = useState('')
+  const [deleteEntryId, setDeleteEntryId] = useState<string | null>(null)
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+    window.localStorage.setItem(themeStorageKey, theme)
+  }, [theme])
 
   useEffect(() => {
     const loadEntries = async () => {
@@ -187,6 +219,26 @@ function App() {
 
     void loadEntries()
   }, [])
+
+  useEffect(() => {
+    if (!deleteEntryId && !editingId) {
+      return undefined
+    }
+
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        if (deleteEntryId) {
+          setDeleteEntryId(null)
+        } else {
+          setEditingId(null)
+          setEditError('')
+        }
+      }
+    }
+
+    window.addEventListener('keydown', closeOnEscape)
+    return () => window.removeEventListener('keydown', closeOnEscape)
+  }, [deleteEntryId, editingId])
 
   const sortedEntries = useMemo(
     () =>
@@ -239,10 +291,10 @@ function App() {
           0,
         )
         const bars = last30Stats.map((stat, index) => {
-          const groupWidth = 660 / last30Stats.length
+          const groupWidth = 700 / last30Stats.length
           const barWidth = Math.max(2, groupWidth / chartMetrics.length - 1)
           const x =
-            58 + index * groupWidth + chartMetrics.indexOf(metric) * (barWidth + 1)
+            50 + index * groupWidth + chartMetrics.indexOf(metric) * (barWidth + 1)
           const height = (stat[metric.key] / maxValue) * 136
 
           return {
@@ -266,7 +318,7 @@ function App() {
       last30Stats
         .map((stat, index) => ({
           date: stat.date,
-          x: 58 + (index * 660) / last30Stats.length + 330 / last30Stats.length,
+          x: 50 + (index * 700) / last30Stats.length + 350 / last30Stats.length,
           show: index === 0 || index === last30Stats.length - 1 || index % 5 === 0,
         }))
         .filter((label) => label.show),
@@ -425,33 +477,79 @@ function App() {
     setEditError('')
   }
 
-  const removeEntry = (id: string) => {
+  const confirmDeleteEntry = (id: string) => {
     void saveEntries(entries.filter((entry) => entry.id !== id))
     if (editingId === id) {
       cancelEdit()
     }
+    setDeleteEntryId(null)
   }
+
+  const entryToDelete = deleteEntryId
+    ? entries.find((entry) => entry.id === deleteEntryId)
+    : undefined
+  const entryToEdit = editingId
+    ? entries.find((entry) => entry.id === editingId)
+    : undefined
 
   return (
     <main className="app-shell">
       <header className="page-heading">
         <h1>Training Log</h1>
-        <p>{entries.length} saved {entries.length === 1 ? 'entry' : 'entries'}</p>
+
+        <div className="heading-actions">
+          <p>
+            {entries.length} saved {entries.length === 1 ? 'entry' : 'entries'}
+          </p>
+
+          <div className="theme-switch" aria-label="Theme">
+            <button
+              type="button"
+              aria-label="Use light theme"
+              aria-pressed={theme === 'light'}
+              className={theme === 'light' ? 'active' : ''}
+              onClick={() => setTheme('light')}
+            >
+              <svg viewBox="0 0 24 24" role="presentation" aria-hidden="true">
+                <circle cx="12" cy="12" r="4" />
+                <path d="M12 2v2" />
+                <path d="M12 20v2" />
+                <path d="m4.93 4.93 1.41 1.41" />
+                <path d="m17.66 17.66 1.41 1.41" />
+                <path d="M2 12h2" />
+                <path d="M20 12h2" />
+                <path d="m6.34 17.66-1.41 1.41" />
+                <path d="m19.07 4.93-1.41 1.41" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              aria-label="Use dark theme"
+              aria-pressed={theme === 'dark'}
+              className={theme === 'dark' ? 'active' : ''}
+              onClick={() => setTheme('dark')}
+            >
+              <svg viewBox="0 0 24 24" role="presentation" aria-hidden="true">
+                <path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5 8.5 8.5 0 1 0 20.5 14.5Z" />
+              </svg>
+            </button>
+          </div>
+        </div>
       </header>
 
       <section className="entry-panel" aria-label="Add training entry">
         <form className="training-form" onSubmit={handleSubmit}>
-          <label>
-            <span>Date</span>
-            <input
-              type="date"
-              value={form.date}
-              onChange={(event) => updateForm('date', event.target.value)}
-              required
-            />
-          </label>
-
           <div className="form-grid" aria-label="Training values">
+            <label>
+              <span>Date</span>
+              <input
+                type="date"
+                value={form.date}
+                onChange={(event) => updateForm('date', event.target.value)}
+                required
+              />
+            </label>
+
             <label>
               <span>Run distance</span>
               <input
@@ -472,7 +570,7 @@ function App() {
               <input
                 type="text"
                 inputMode="numeric"
-                placeholder="mm:ss"
+                placeholder="mm:ss or h:mm:ss"
                 value={form.runningTime}
                 onChange={(event) => updateForm('runningTime', event.target.value)}
               />
@@ -516,11 +614,11 @@ function App() {
                 onChange={(event) => updateForm('pullUps', event.target.value)}
               />
             </label>
-          </div>
 
-          <div className="form-actions">
-            <button type="submit">Add entry</button>
-            {error && <p role="alert">{error}</p>}
+            <div className="form-actions">
+              <button type="submit">Add entry</button>
+              {error && <p role="alert">{error}</p>}
+            </div>
           </div>
         </form>
         {loadError && <p className="file-error" role="alert">{loadError}</p>}
@@ -535,17 +633,17 @@ function App() {
             role="img"
             aria-labelledby="stats-title"
           >
-            <line x1="58" y1="40" x2="58" y2="176" />
-            <line x1="718" y1="40" x2="718" y2="176" />
-            <line x1="58" y1="176" x2="718" y2="176" />
-            <line x1="58" y1="108" x2="718" y2="108" />
-            <line x1="58" y1="40" x2="718" y2="40" />
+            <line x1="50" y1="40" x2="50" y2="176" />
+            <line x1="750" y1="40" x2="750" y2="176" />
+            <line x1="50" y1="176" x2="750" y2="176" />
+            <line x1="50" y1="108" x2="750" y2="108" />
+            <line x1="50" y1="40" x2="750" y2="40" />
 
             {chartScales.distance.map((value, index) => (
               <text
                 className="axis-label distance-label"
                 key={`distance-${index}`}
-                x="50"
+                x="42"
                 y={44 + index * 68}
               >
                 {formatStatValue(value, 'km')}
@@ -556,7 +654,7 @@ function App() {
               <text
                 className="axis-label reps-label"
                 key={`reps-${index}`}
-                x="726"
+                x="758"
                 y={44 + index * 68}
               >
                 {Math.round(value).toLocaleString()}
@@ -620,6 +718,7 @@ function App() {
                   <th scope="col">Date</th>
                   <th scope="col">Distance</th>
                   <th scope="col">Run time</th>
+                  <th scope="col">Pace</th>
                   <th scope="col">Push-ups</th>
                   <th scope="col">Crunches</th>
                   <th scope="col">Pull-ups</th>
@@ -639,7 +738,15 @@ function App() {
                           ? `${entry.running.distanceKm.toLocaleString()} km`
                           : ''}
                       </td>
-                      <td>{entry.running?.time ?? ''}</td>
+                      <td className="numeric">{entry.running?.time ?? ''}</td>
+                      <td className="numeric">
+                        {entry.running
+                          ? formatPace(
+                              entry.running.distanceKm,
+                              entry.running.time,
+                            )
+                          : ''}
+                      </td>
                       <td className="numeric">
                         {entry.pushUps?.toLocaleString() ?? ''}
                       </td>
@@ -672,7 +779,7 @@ function App() {
                             className="icon-button"
                             aria-label="Delete entry"
                             title="Delete"
-                            onClick={() => removeEntry(entry.id)}
+                            onClick={() => setDeleteEntryId(entry.id)}
                           >
                             <svg
                               viewBox="0 0 24 24"
@@ -690,108 +797,6 @@ function App() {
                       </td>
                     </tr>
 
-                    {editingId === entry.id && (
-                      <tr className="edit-row">
-                        <td colSpan={8}>
-                          <form
-                            className="edit-form"
-                            onSubmit={(event) => saveEdit(event, entry.id)}
-                          >
-                            <label>
-                              <span>Date</span>
-                              <input
-                                type="date"
-                                value={editForm.date}
-                                onChange={(event) =>
-                                  updateEditForm('date', event.target.value)
-                                }
-                                required
-                              />
-                            </label>
-
-                            <label>
-                              <span>Run km</span>
-                              <input
-                                type="number"
-                                min="0"
-                                step="0.01"
-                                inputMode="decimal"
-                                value={editForm.runningDistance}
-                                onChange={(event) =>
-                                  updateEditForm(
-                                    'runningDistance',
-                                    event.target.value,
-                                  )
-                                }
-                              />
-                            </label>
-
-                            <label>
-                              <span>Run time</span>
-                              <input
-                                type="text"
-                                inputMode="numeric"
-                                placeholder="mm:ss"
-                                value={editForm.runningTime}
-                                onChange={(event) =>
-                                  updateEditForm('runningTime', event.target.value)
-                                }
-                              />
-                            </label>
-
-                            <label>
-                              <span>Push-ups</span>
-                              <input
-                                type="number"
-                                min="0"
-                                step="1"
-                                inputMode="numeric"
-                                value={editForm.pushUps}
-                                onChange={(event) =>
-                                  updateEditForm('pushUps', event.target.value)
-                                }
-                              />
-                            </label>
-
-                            <label>
-                              <span>Crunches</span>
-                              <input
-                                type="number"
-                                min="0"
-                                step="1"
-                                inputMode="numeric"
-                                value={editForm.crunches}
-                                onChange={(event) =>
-                                  updateEditForm('crunches', event.target.value)
-                                }
-                              />
-                            </label>
-
-                            <label>
-                              <span>Pull-ups</span>
-                              <input
-                                type="number"
-                                min="0"
-                                step="1"
-                                inputMode="numeric"
-                                value={editForm.pullUps}
-                                onChange={(event) =>
-                                  updateEditForm('pullUps', event.target.value)
-                                }
-                              />
-                            </label>
-
-                            <div className="row-actions">
-                              <button type="submit">Save</button>
-                              <button type="button" onClick={cancelEdit}>
-                                Cancel
-                              </button>
-                            </div>
-                            {editError && <p role="alert">{editError}</p>}
-                          </form>
-                        </td>
-                      </tr>
-                    )}
                   </Fragment>
                 ))}
               </tbody>
@@ -801,6 +806,158 @@ function App() {
           <p className="empty-state">No entries yet.</p>
         )}
       </section>
+
+      {entryToEdit && (
+        <div
+          className="modal-backdrop"
+          role="presentation"
+          onMouseDown={cancelEdit}
+        >
+          <section
+            aria-labelledby="edit-title"
+            aria-modal="true"
+            className="modal edit-modal"
+            role="dialog"
+            onMouseDown={(event) => event.stopPropagation()}
+          >
+            <h2 id="edit-title">Edit Entry</h2>
+            <form
+              className="modal-edit-form"
+              onSubmit={(event) => saveEdit(event, entryToEdit.id)}
+            >
+              <label>
+                <span>Date</span>
+                <input
+                  type="date"
+                  value={editForm.date}
+                  onChange={(event) =>
+                    updateEditForm('date', event.target.value)
+                  }
+                  required
+                />
+              </label>
+
+              <label>
+                <span>Run km</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  inputMode="decimal"
+                  value={editForm.runningDistance}
+                  onChange={(event) =>
+                    updateEditForm('runningDistance', event.target.value)
+                  }
+                />
+              </label>
+
+              <label>
+                <span>Run time</span>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  placeholder="mm:ss or h:mm:ss"
+                  value={editForm.runningTime}
+                  onChange={(event) =>
+                    updateEditForm('runningTime', event.target.value)
+                  }
+                />
+              </label>
+
+              <label>
+                <span>Push-ups</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  inputMode="numeric"
+                  value={editForm.pushUps}
+                  onChange={(event) =>
+                    updateEditForm('pushUps', event.target.value)
+                  }
+                />
+              </label>
+
+              <label>
+                <span>Crunches</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  inputMode="numeric"
+                  value={editForm.crunches}
+                  onChange={(event) =>
+                    updateEditForm('crunches', event.target.value)
+                  }
+                />
+              </label>
+
+              <label>
+                <span>Pull-ups</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  inputMode="numeric"
+                  value={editForm.pullUps}
+                  onChange={(event) =>
+                    updateEditForm('pullUps', event.target.value)
+                  }
+                />
+              </label>
+
+              {editError && <p role="alert">{editError}</p>}
+
+              <div className="modal-actions">
+                <button type="button" onClick={cancelEdit}>
+                  Cancel
+                </button>
+                <button type="submit">Save</button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
+
+      {entryToDelete && (
+        <div
+          className="modal-backdrop"
+          role="presentation"
+          onMouseDown={() => setDeleteEntryId(null)}
+        >
+          <section
+            aria-labelledby="delete-title"
+            aria-modal="true"
+            className="modal"
+            role="dialog"
+            onMouseDown={(event) => event.stopPropagation()}
+          >
+            <div>
+              <h2 id="delete-title">Delete Entry</h2>
+              <p>
+                Delete the entry for{' '}
+                <time dateTime={entryToDelete.date}>
+                  {formatDate(entryToDelete.date)}
+                </time>
+                ?
+              </p>
+            </div>
+
+            <div className="modal-actions">
+              <button type="button" onClick={() => setDeleteEntryId(null)}>
+                Cancel
+              </button>
+              <button
+                className="danger-button"
+                type="button"
+                onClick={() => confirmDeleteEntry(entryToDelete.id)}
+              >
+                Delete
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
     </main>
   )
 }

@@ -36,33 +36,80 @@
   justify-content: space-between;
   gap: 16px;
   margin-bottom: 18px;
-  padding-inline: 2px;
+  padding-inline: 12px;
 }
 
 .page-heading p {
   color: var(--muted);
-  margin-bottom: 5px;
   font-size: 14px;
   font-weight: 650;
   white-space: nowrap;
 }
 
-.training-form {
+.heading-actions {
   display: flex;
-  align-items: end;
+  align-items: center;
+  justify-content: end;
   gap: 12px;
+  margin-bottom: 6px;
+}
+
+.theme-switch {
+  display: inline-flex;
+  gap: 2px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--card-bg);
+  padding: 2px;
+  box-shadow: var(--shadow-sm);
+}
+
+.theme-switch button {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  min-height: 28px;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  padding: 0;
+  box-shadow: none;
+}
+
+.theme-switch button:hover {
+  background: var(--table-hover);
+  color: var(--text-h);
+  transform: none;
+}
+
+.theme-switch button.active {
+  background: var(--accent);
+  color: var(--button-text);
+}
+
+.theme-switch svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+
+.training-form {
+  display: block;
 }
 
 .form-grid {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  flex: 1;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  align-items: end;
   gap: 12px;
 }
 
-.training-form > label {
-  width: 150px;
-  flex: 0 0 150px;
+.form-grid > * {
+  min-width: 0;
 }
 
 label {
@@ -74,6 +121,7 @@ label {
 }
 
 input {
+  min-width: 0;
   width: 100%;
   box-sizing: border-box;
   border: 1px solid var(--border);
@@ -107,7 +155,11 @@ input:focus {
   display: flex;
   align-items: end;
   gap: 10px;
-  flex: 0 0 auto;
+}
+
+.form-actions button {
+  min-height: 46px;
+  width: 100%;
 }
 
 button {
@@ -157,16 +209,16 @@ button:focus-visible {
   align-items: center;
   gap: 8px;
   margin: 6px 0 10px;
-  padding-inline: 2px;
+  padding-inline: 12px;
 }
 
 .stats-card {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 250px;
-  gap: 34px;
+  grid-template-columns: minmax(0, 1fr) 170px;
+  gap: 8px;
   align-items: stretch;
   background: var(--card-bg);
-  padding-right: 18px;
+  padding-right: 0;
 }
 
 .stats-chart {
@@ -240,10 +292,10 @@ button:focus-visible {
 }
 
 .stats-legend div {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
   border-radius: 8px;
   background: var(--table-hover);
   padding: 9px 10px;
@@ -282,7 +334,7 @@ button:focus-visible {
 
 .entry-table {
   width: 100%;
-  min-width: 840px;
+  min-width: 930px;
   border-collapse: collapse;
   table-layout: fixed;
 }
@@ -319,7 +371,7 @@ button:focus-visible {
   width: 104px;
 }
 
-.entry-table th:nth-child(8) {
+.entry-table th:nth-child(9) {
   width: 92px;
   text-align: center;
 }
@@ -348,9 +400,11 @@ button:focus-visible {
 }
 
 .entry-table th:nth-child(3),
+.entry-table th:nth-child(4),
 .entry-table th:nth-child(5),
 .entry-table th:nth-child(6),
 .entry-table th:nth-child(7),
+.entry-table th:nth-child(8),
 .entry-table td.numeric {
   text-align: right;
   font-variant-numeric: tabular-nums;
@@ -402,42 +456,84 @@ button:focus-visible {
   background: var(--field-bg);
 }
 
-.edit-row td {
-  background: var(--edit-bg);
-  white-space: normal;
+.empty-state {
+  color: var(--muted);
 }
 
-.edit-form {
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
   display: grid;
-  grid-template-columns: 1.15fr repeat(5, minmax(86px, 1fr)) auto;
-  align-items: end;
-  gap: 10px;
+  place-items: center;
+  background: rgba(15, 23, 42, 0.42);
+  padding: 20px;
 }
 
-.edit-form label {
-  gap: 4px;
-  font-size: 12px;
+.modal {
+  width: min(420px, 100%);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card-bg);
+  box-shadow: var(--shadow-md);
+  padding: 22px;
 }
 
-.edit-form input {
-  min-height: 36px;
-  padding: 7px 9px;
+.edit-modal {
+  width: min(680px, 100%);
 }
 
-.edit-form .row-actions button {
-  min-height: 36px;
-  padding-block: 7px;
+.modal h2 {
+  font-size: 1.15rem;
+  margin-bottom: 8px;
 }
 
-.edit-form > p {
+.modal p {
+  color: var(--muted);
+}
+
+.modal time {
+  color: var(--text-h);
+  font-weight: 700;
+}
+
+.modal-edit-form {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 18px;
+}
+
+.modal-edit-form .modal-actions,
+.modal-edit-form > p {
   grid-column: 1 / -1;
+}
+
+.modal-edit-form > p {
   color: var(--danger);
   font-size: 13px;
   font-weight: 650;
 }
 
-.empty-state {
-  color: var(--muted);
+.modal-actions {
+  display: flex;
+  justify-content: end;
+  gap: 10px;
+  margin-top: 22px;
+}
+
+.modal-actions button:first-child {
+  background: var(--field-bg);
+  border-color: var(--border);
+  color: var(--text-h);
+}
+
+.danger-button {
+  background: var(--danger);
+}
+
+.danger-button:hover {
+  background: var(--danger);
 }
 
 @media (max-width: 760px) {
@@ -477,16 +573,6 @@ button:focus-visible {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .training-form {
-    display: grid;
-    gap: 18px;
-  }
-
-  .training-form > label {
-    width: auto;
-    flex-basis: auto;
-  }
-
   .form-actions {
     align-items: center;
   }
@@ -510,11 +596,11 @@ button:focus-visible {
     grid-template-columns: 1fr;
   }
 
-  .edit-form {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .modal-edit-form {
+    grid-template-columns: 1fr;
   }
 
-  .edit-form .row-actions {
+  .modal-edit-form .modal-actions {
     grid-column: 1 / -1;
   }
 

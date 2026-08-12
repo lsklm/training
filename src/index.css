@@ -3,6 +3,9 @@
   --text-h: #0f172a;
   --muted: #64748b;
   --bg: #f3f6fb;
+  --page-bg:
+    radial-gradient(ellipse 68rem 52rem at -10rem -12rem, #d4ddf0 0%, #edf2fb 46%, transparent 74%),
+    linear-gradient(145deg, #ffffff 0%, #f0f4fb 45%, #dfe8f5 100%);
   --border: #dbe3ee;
   --field-bg: #ffffff;
   --card-bg: #ffffff;
@@ -26,7 +29,7 @@
 
   font: 16px/1.5 var(--sans);
   color: var(--text);
-  background: var(--bg);
+  background: var(--page-bg);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -39,6 +42,9 @@
     --text-h: #f8fafc;
     --muted: #94a3b8;
     --bg: #0f172a;
+    --page-bg:
+      radial-gradient(ellipse 62rem 48rem at -8rem -10rem, #3c4d75 0%, #192646 42%, transparent 72%),
+      linear-gradient(145deg, #111f42 0%, #0d152b 48%, #030713 100%);
     --border: #334155;
     --field-bg: #172033;
     --card-bg: #172033;
@@ -63,9 +69,67 @@
 body {
   margin: 0;
   min-width: 320px;
-  background:
-    radial-gradient(circle at top left, rgba(37, 99, 235, 0.08), transparent 32rem),
-    var(--bg);
+  min-height: 100svh;
+  background: var(--page-bg);
+  background-attachment: fixed;
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+}
+
+:root[data-theme='light'] {
+  --text: #475569;
+  --text-h: #0f172a;
+  --muted: #64748b;
+  --bg: #f3f6fb;
+  --page-bg:
+    radial-gradient(ellipse 68rem 52rem at -10rem -12rem, #d4ddf0 0%, #edf2fb 46%, transparent 74%),
+    linear-gradient(145deg, #ffffff 0%, #f0f4fb 45%, #dfe8f5 100%);
+  --border: #dbe3ee;
+  --field-bg: #ffffff;
+  --card-bg: #ffffff;
+  --entry-card-bg: #ffffff;
+  --chip-bg: #f1f5f9;
+  --table-hover: #f8fafc;
+  --edit-bg: #f8fafc;
+  --accent: #2563eb;
+  --accent-strong: #1d4ed8;
+  --accent-bg: rgba(37, 99, 235, 0.14);
+  --danger: #b42318;
+  --chart-distance: #2563eb;
+  --chart-pushups: #0ea5e9;
+  --chart-crunches: #6366f1;
+  --chart-pullups: #7c3aed;
+  --button-text: #ffffff;
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --shadow-md: 0 14px 36px rgba(15, 23, 42, 0.08);
+}
+
+:root[data-theme='dark'] {
+  --text: #cbd5e1;
+  --text-h: #f8fafc;
+  --muted: #94a3b8;
+  --bg: #0f172a;
+  --page-bg:
+    radial-gradient(ellipse 62rem 48rem at -8rem -10rem, #3c4d75 0%, #192646 42%, transparent 72%),
+    linear-gradient(145deg, #111f42 0%, #0d152b 48%, #030713 100%);
+  --border: #334155;
+  --field-bg: #172033;
+  --card-bg: #172033;
+  --entry-card-bg: #172033;
+  --chip-bg: #1e293b;
+  --table-hover: #1c2740;
+  --edit-bg: #111827;
+  --accent: #60a5fa;
+  --accent-strong: #93c5fd;
+  --accent-bg: rgba(96, 165, 250, 0.16);
+  --danger: #f87171;
+  --chart-distance: #60a5fa;
+  --chart-pushups: #38bdf8;
+  --chart-crunches: #a5b4fc;
+  --chart-pullups: #c084fc;
+  --button-text: #0f172a;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 18px 40px rgba(0, 0, 0, 0.32);
 }
 
 button,
