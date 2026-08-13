@@ -7,7 +7,7 @@ type TrainingEntry = {
   date: string
   running?: {
     distanceKm: number
-    time: string
+    time?: string
   }
   exercises?: Record<string, number>
   notes?: string
@@ -59,9 +59,20 @@ type PersonalBest = {
   date: string
 }
 
+type RunningTrendPoint = {
+  date: string
+  label: string
+  distance: number
+  paceSeconds: number | null
+  x: number
+  distanceY: number
+  paceY: number | null
+}
+
 type Theme = 'light' | 'dark'
 type ChartRange = 7 | 30 | 90
 type ChartAggregation = 'day' | 'week' | 'month'
+type RunningTrendMetric = 'distance' | 'pace'
 type SaveStatus = {
   type: 'saving' | 'saved' | 'error'
   message: string
@@ -159,6 +170,9 @@ const formatPace = (distanceKm: number, time: string) => {
   return `${formatDurationSeconds(Math.round(seconds / distanceKm))} /km`
 }
 
+const formatPaceSeconds = (seconds: number) =>
+  `${formatDurationSeconds(Math.round(seconds))} /km`
+
 const sumDistance = (currentDistance: number, nextDistance: number) =>
   Math.round((currentDistance + nextDistance) * 100) / 100
 
@@ -175,6 +189,179 @@ const isValidDateKey = (date: string) => {
   }
 
   return dateKeyFromDate(parseEntryDate(date)) === date
+}
+
+const normalizeHeader = (header: string) =>
+  header.toLowerCase().replace(/[^a-z0-9]/g, '')
+
+const parseImportedDate = (value: string) => {
+  const trimmedValue = value.trim()
+  const isoMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmedValue)
+  const dottedMatch = /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(trimmedValue)
+
+  if (isoMatch) {
+    return isValidDateKey(trimmedValue) ? trimmedValue : null
+  }
+
+  if (!dottedMatch) {
+    return null
+  }
+
+  const [, day, month, year] = dottedMatch
+  const date = `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`
+
+  return isValidDateKey(date) ? date : null
+}
+
+const parseCsvNumber = (value: string) => {
+  const normalizedValue = value.trim().replace(',', '.')
+
+  if (!normalizedValue) {
+    return null
+  }
+
+  const parsedValue = Number(normalizedValue)
+
+  return Number.isFinite(parsedValue) ? parsedValue : null
+}
+
+const parseCsvRows = (csvText: string) => {
+  const delimiter = csvText.split('\n')[0]?.includes(';') ? ';' : ','
+  const rows: string[][] = []
+  let currentCell = ''
+  let currentRow: string[] = []
+  let isQuoted = false
+
+  for (let index = 0; index < csvText.length; index += 1) {
+    const character = csvText[index]
+    const nextCharacter = csvText[index + 1]
+
+    if (character === '"' && isQuoted && nextCharacter === '"') {
+      currentCell += '"'
+      index += 1
+      continue
+    }
+
+    if (character === '"') {
+      isQuoted = !isQuoted
+      continue
+    }
+
+    if (character === delimiter && !isQuoted) {
+      currentRow.push(currentCell.trim())
+      currentCell = ''
+      continue
+    }
+
+    if ((character === '\n' || character === '\r') && !isQuoted) {
+      if (character === '\r' && nextCharacter === '\n') {
+        index += 1
+      }
+
+      currentRow.push(currentCell.trim())
+      if (currentRow.some((cell) => cell !== '')) {
+        rows.push(currentRow)
+      }
+      currentCell = ''
+      currentRow = []
+      continue
+    }
+
+    currentCell += character
+  }
+
+  currentRow.push(currentCell.trim())
+  if (currentRow.some((cell) => cell !== '')) {
+    rows.push(currentRow)
+  }
+
+  return rows
+}
+
+const parseCsvEntries = (csvText: string): TrainingEntry[] => {
+  const [headers, ...rows] = parseCsvRows(csvText)
+
+  if (!headers || rows.length === 0) {
+    throw new Error('CSV file must include a header row and at least one entry.')
+  }
+
+  const headerIndexes = new Map(
+    headers.map((header, index) => [normalizeHeader(header), index]),
+  )
+  const getColumnIndex = (candidates: string[]) =>
+    candidates
+      .map((candidate) => headerIndexes.get(normalizeHeader(candidate)))
+      .find((index) => index !== undefined)
+
+  const dateIndex = getColumnIndex(['date']) ?? 0
+  const distanceIndex = getColumnIndex(['run km', 'run distance', 'distance'])
+  const timeIndex = getColumnIndex(['time', 'run time'])
+  const notesIndex = getColumnIndex(['notes', 'note'])
+
+  return rows.flatMap((row, index) => {
+    const entryLabel = `CSV row ${index + 2}`
+    const date = parseImportedDate(row[dateIndex] ?? '')
+
+    if (!date) {
+      throw new Error(`${entryLabel} needs a date like 2.01.2025 or 2025-01-02.`)
+    }
+
+    const importedEntry: TrainingEntry = {
+      id: crypto.randomUUID(),
+      date,
+    }
+    const distance =
+      distanceIndex !== undefined ? parseCsvNumber(row[distanceIndex] ?? '') : null
+    const time = timeIndex !== undefined ? (row[timeIndex] ?? '').trim() : ''
+
+    if (distance !== null || time) {
+      if (distance === null || distance <= 0) {
+        throw new Error(`${entryLabel} running distance must be a positive number.`)
+      }
+
+      if (time && parseDurationSeconds(time) === null) {
+        throw new Error(`${entryLabel} running time must use mm:ss or h:mm:ss.`)
+      }
+
+      importedEntry.running = {
+        distanceKm: distance,
+        ...(time ? { time } : {}),
+      }
+    }
+
+    const exercises = Object.fromEntries(
+      exerciseTypes.flatMap((exercise) => {
+        const exerciseIndex = getColumnIndex([exercise.label, exercise.key])
+        const count =
+          exerciseIndex !== undefined ? parseCsvNumber(row[exerciseIndex] ?? '') : null
+
+        if (count === null) {
+          return []
+        }
+
+        if (count < 0 || !Number.isInteger(count)) {
+          throw new Error(`${entryLabel} ${exercise.label} must be a whole number.`)
+        }
+
+        return [[exercise.key, count]]
+      }),
+    )
+
+    if (Object.keys(exercises).length > 0) {
+      importedEntry.exercises = exercises
+    }
+
+    const notes = notesIndex !== undefined ? (row[notesIndex] ?? '').trim() : ''
+    if (notes) {
+      importedEntry.notes = notes
+    }
+
+    if (!importedEntry.running && !importedEntry.exercises && !importedEntry.notes) {
+      return []
+    }
+
+    return [importedEntry]
+  })
 }
 
 const validateImportedEntries = (value: unknown): TrainingEntry[] | string => {
@@ -226,15 +413,16 @@ const validateImportedEntries = (value: unknown): TrainingEntry[] | string => {
       }
 
       if (
-        typeof entry.running.time !== 'string' ||
-        parseDurationSeconds(entry.running.time) === null
+        entry.running.time !== undefined &&
+        (typeof entry.running.time !== 'string' ||
+          parseDurationSeconds(entry.running.time) === null)
       ) {
         throw new Error(`${entryLabel} running time must use mm:ss or h:mm:ss.`)
       }
 
       importedEntry.running = {
         distanceKm: entry.running.distanceKm,
-        time: entry.running.time,
+        ...(entry.running.time ? { time: entry.running.time } : {}),
       }
     }
 
@@ -308,18 +496,23 @@ const summarizeEntries = (sourceEntries: TrainingEntry[]) => {
 
     if (entry.running) {
       if (current.running) {
-        const currentSeconds = parseDurationSeconds(current.running.time)
-        const entrySeconds = parseDurationSeconds(entry.running.time)
+        const currentSeconds = current.running.time
+          ? parseDurationSeconds(current.running.time)
+          : null
+        const entrySeconds = entry.running.time
+          ? parseDurationSeconds(entry.running.time)
+          : null
+        const summarizedTime =
+          currentSeconds !== null && entrySeconds !== null
+            ? formatDurationSeconds(currentSeconds + entrySeconds)
+            : (current.running.time ?? entry.running.time)
 
         current.running = {
           distanceKm: sumDistance(
             current.running.distanceKm,
             entry.running.distanceKm,
           ),
-          time:
-            currentSeconds !== null && entrySeconds !== null
-              ? formatDurationSeconds(currentSeconds + entrySeconds)
-              : entry.running.time,
+          ...(summarizedTime ? { time: summarizedTime } : {}),
         }
       } else {
         current.running = { ...entry.running }
@@ -383,6 +576,23 @@ const getExerciseValue = (
 
 const getMetricValue = (stat: DailyStat, metric: ChartMetric) =>
   metric.type === 'distance' ? stat.distance : getExerciseValue(stat, metric.key)
+
+const buildLinePath = (
+  points: RunningTrendPoint[],
+  getY: (point: RunningTrendPoint) => number | null,
+) =>
+  points
+    .reduce<string[]>((commands, point) => {
+      const y = getY(point)
+
+      if (y === null) {
+        return commands
+      }
+
+      commands.push(`${commands.length === 0 ? 'M' : 'L'} ${point.x} ${y}`)
+      return commands
+    }, [])
+    .join(' ')
 
 const getWeekStart = (date: Date) => {
   const weekStart = new Date(date)
@@ -469,7 +679,7 @@ const getTotalsSince = (sourceEntries: TrainingEntry[], startDate: Date) =>
     }
 
     totals.distance += entry.running?.distanceKm ?? 0
-    totals.runTimeSeconds += entry.running
+    totals.runTimeSeconds += entry.running?.time
       ? (parseDurationSeconds(entry.running.time) ?? 0)
       : 0
     exerciseTypes.forEach((exercise) => {
@@ -482,7 +692,9 @@ const getTotalsSince = (sourceEntries: TrainingEntry[], startDate: Date) =>
   }, emptyTotals())
 
 const getPersonalBests = (sourceEntries: TrainingEntry[]) => {
-  const bestDistanceEntry = sourceEntries.reduce<TrainingEntry | null>(
+  const dailyEntries = summarizeEntries(sourceEntries)
+
+  const bestDistanceEntry = dailyEntries.reduce<TrainingEntry | null>(
     (bestEntry, entry) => {
       if (!entry.running) {
         return bestEntry
@@ -500,14 +712,16 @@ const getPersonalBests = (sourceEntries: TrainingEntry[]) => {
     null,
   )
 
-  const bestPaceEntry = sourceEntries.reduce<TrainingEntry | null>(
+  const bestPaceEntry = dailyEntries.reduce<TrainingEntry | null>(
     (bestEntry, entry) => {
       if (!entry.running) {
         return bestEntry
       }
 
-      const entrySeconds = parseDurationSeconds(entry.running.time)
-      const bestSeconds = bestEntry?.running
+      const entrySeconds = entry.running.time
+        ? parseDurationSeconds(entry.running.time)
+        : null
+      const bestSeconds = bestEntry?.running?.time
         ? parseDurationSeconds(bestEntry.running.time)
         : null
 
@@ -528,7 +742,7 @@ const getPersonalBests = (sourceEntries: TrainingEntry[]) => {
   )
 
   const exerciseBests = exerciseTypes.map((exercise) => {
-    const bestEntry = sourceEntries.reduce<TrainingEntry | null>(
+    const bestEntry = dailyEntries.reduce<TrainingEntry | null>(
       (currentBest, entry) =>
         getExerciseValue(entry, exercise.key) >
         (currentBest ? getExerciseValue(currentBest, exercise.key) : 0)
@@ -557,7 +771,7 @@ const getPersonalBests = (sourceEntries: TrainingEntry[]) => {
     },
     {
       label: 'Pace',
-      value: bestPaceEntry?.running
+      value: bestPaceEntry?.running?.time
         ? formatPace(bestPaceEntry.running.distanceKm, bestPaceEntry.running.time)
         : '-',
       date: bestPaceEntry?.date ?? '',
@@ -602,6 +816,10 @@ function App() {
   const [deleteEntryId, setDeleteEntryId] = useState<string | null>(null)
   const [deletedEntry, setDeletedEntry] = useState<TrainingEntry | null>(null)
   const [selectedStatDate, setSelectedStatDate] = useState<string | null>(null)
+  const [runningTrendMetric, setRunningTrendMetric] =
+    useState<RunningTrendMetric>('distance')
+  const [runningTrendAggregation, setRunningTrendAggregation] =
+    useState<ChartAggregation>('week')
   const [chartRange, setChartRange] = useState<ChartRange>(30)
   const [chartAggregation, setChartAggregation] =
     useState<ChartAggregation>('day')
@@ -616,6 +834,9 @@ function App() {
   const undoTimeoutRef = useRef<number | null>(null)
   const saveStatusTimeoutRef = useRef<number | null>(null)
   const importInputRef = useRef<HTMLInputElement | null>(null)
+  const logRowRefs = useRef<Record<string, HTMLTableRowElement | null>>({})
+  const highlightTimeoutRef = useRef<number | null>(null)
+  const [highlightedLogDate, setHighlightedLogDate] = useState<string | null>(null)
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -713,6 +934,10 @@ function App() {
       if (saveStatusTimeoutRef.current !== null) {
         window.clearTimeout(saveStatusTimeoutRef.current)
       }
+
+      if (highlightTimeoutRef.current !== null) {
+        window.clearTimeout(highlightTimeoutRef.current)
+      }
     },
     [],
   )
@@ -739,7 +964,7 @@ function App() {
       return {
         date: dateKey,
         distance: entry?.running?.distanceKm ?? 0,
-        runTimeSeconds: entry?.running
+        runTimeSeconds: entry?.running?.time
           ? (parseDurationSeconds(entry.running.time) ?? 0)
           : 0,
         exercises: Object.fromEntries(
@@ -869,6 +1094,165 @@ function App() {
       reps: [repsMaxValue, repsMaxValue / 2, 0],
     }
   }, [chartStats, visibleMetrics])
+
+  const runningTrend = useMemo(() => {
+    const runningPeriods = Array.from(
+      summarizeEntries(entries)
+        .filter((entry) => entry.running)
+        .reduce(
+          (periods, entry) => {
+            const entryDate = parseEntryDate(entry.date)
+            const periodDate =
+              runningTrendAggregation === 'day'
+                ? entryDate
+                : runningTrendAggregation === 'week'
+                  ? getWeekStart(entryDate)
+                  : getMonthStart(entryDate)
+            const periodKey = dateKeyFromDate(periodDate)
+            const current = periods.get(periodKey) ?? {
+              date: periodKey,
+              distance: 0,
+              timedDistance: 0,
+              runTimeSeconds: 0,
+            }
+
+            current.distance = sumDistance(
+              current.distance,
+              entry.running?.distanceKm ?? 0,
+            )
+
+            if (entry.running?.time) {
+              current.timedDistance = sumDistance(
+                current.timedDistance,
+                entry.running.distanceKm,
+              )
+              current.runTimeSeconds += parseDurationSeconds(entry.running.time) ?? 0
+            }
+
+            periods.set(periodKey, current)
+            return periods
+          },
+          new Map<
+            string,
+            {
+              date: string
+              distance: number
+              timedDistance: number
+              runTimeSeconds: number
+            }
+          >(),
+        )
+        .values(),
+    ).sort((a, b) => a.date.localeCompare(b.date))
+
+    const distanceMaxValue = Math.max(
+      ...runningPeriods.map((period) => period.distance),
+      1,
+    )
+    const paceValues = runningPeriods
+      .map((period) =>
+        period.timedDistance > 0
+          ? period.runTimeSeconds / period.timedDistance
+          : null,
+      )
+      .filter((value): value is number => value !== null && Number.isFinite(value))
+    const totalDistance = runningPeriods.reduce(
+      (total, period) => sumDistance(total, period.distance),
+      0,
+    )
+    const totalTimedDistance = runningPeriods.reduce(
+      (total, period) => sumDistance(total, period.timedDistance),
+      0,
+    )
+    const totalRunTimeSeconds = runningPeriods.reduce(
+      (total, period) => total + period.runTimeSeconds,
+      0,
+    )
+    const paceMaxValue = Math.max(...paceValues, 1)
+    const chartLeft = 72
+    const chartTop = 34
+    const chartWidth = 688
+    const chartHeight = 142
+    const denominator = Math.max(runningPeriods.length - 1, 1)
+    const points = runningPeriods.map<RunningTrendPoint>((period, index) => {
+      const distance = period.distance
+      const paceSeconds =
+        period.timedDistance > 0
+          ? period.runTimeSeconds / period.timedDistance
+          : null
+      const x =
+        runningPeriods.length === 1
+          ? chartLeft + chartWidth / 2
+          : chartLeft + (index / denominator) * chartWidth
+
+      return {
+        date: period.date,
+        label:
+          runningTrendAggregation === 'month'
+            ? getMonthLabel(parseEntryDate(period.date))
+            : formatDate(period.date),
+        distance,
+        paceSeconds,
+        x,
+        distanceY: chartTop + chartHeight - (distance / distanceMaxValue) * chartHeight,
+        paceY:
+          paceSeconds !== null
+            ? chartTop + chartHeight - (paceSeconds / paceMaxValue) * chartHeight
+            : null,
+      }
+    })
+
+    const dateLabels = points.filter(
+      (_point, index) =>
+        index === 0 ||
+        index === points.length - 1 ||
+        index % Math.max(1, Math.ceil(points.length / 4)) === 0,
+    )
+    const previousLabel = dateLabels.at(-2)
+    const lastLabel = dateLabels.at(-1)
+
+    if (
+      previousLabel &&
+      lastLabel &&
+      lastLabel !== previousLabel &&
+      lastLabel.x - previousLabel.x < 90
+    ) {
+      dateLabels.splice(-2, 1)
+    }
+
+    return {
+      points,
+      distancePath: buildLinePath(points, (point) => point.distanceY),
+      pacePath: buildLinePath(points, (point) => point.paceY),
+      distanceScale: [distanceMaxValue, distanceMaxValue / 2, 0],
+      paceScale: [paceMaxValue, paceMaxValue / 2, 0],
+      dateLabels,
+      averageDistance:
+        runningPeriods.length > 0 ? totalDistance / runningPeriods.length : 0,
+      averagePaceSeconds:
+        totalTimedDistance > 0 ? totalRunTimeSeconds / totalTimedDistance : null,
+      averageDistanceY:
+        chartTop +
+        chartHeight -
+        ((runningPeriods.length > 0 ? totalDistance / runningPeriods.length : 0) /
+          distanceMaxValue) *
+          chartHeight,
+      averagePaceY:
+        totalTimedDistance > 0
+          ? chartTop +
+            chartHeight -
+            ((totalRunTimeSeconds / totalTimedDistance) / paceMaxValue) *
+              chartHeight
+          : null,
+    }
+  }, [entries, runningTrendAggregation])
+
+  const hasRunningTrendData = runningTrend.points.length > 0
+  const hasRunningTrendMetricData = runningTrend.points.some((point) =>
+    runningTrendMetric === 'distance'
+      ? point.distance > 0
+      : point.paceSeconds !== null,
+  )
 
   const periodTotals = useMemo(() => {
     const currentDate = parseEntryDate(today())
@@ -1138,18 +1522,21 @@ function App() {
     }
 
     try {
-      const importedJson = JSON.parse(await file.text()) as unknown
-      const validatedEntries = validateImportedEntries(importedJson)
+      const fileText = await file.text()
+      const importedEntries =
+        file.name.toLowerCase().endsWith('.csv') || file.type === 'text/csv'
+          ? parseCsvEntries(fileText)
+          : validateImportedEntries(JSON.parse(fileText) as unknown)
 
-      if (typeof validatedEntries === 'string') {
+      if (typeof importedEntries === 'string') {
         setSaveStatus({
           type: 'error',
-          message: validatedEntries,
+          message: importedEntries,
         })
         return
       }
 
-      void saveEntries(validatedEntries)
+      void saveEntries([...importedEntries, ...entries])
     } catch (importError) {
       setSaveStatus({
         type: 'error',
@@ -1159,6 +1546,26 @@ function App() {
             : 'Could not import this JSON file.',
       })
     }
+  }
+
+  const scrollToLogDate = (date: string) => {
+    const row = logRowRefs.current[date]
+
+    if (!row) {
+      return
+    }
+
+    row.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    setHighlightedLogDate(date)
+
+    if (highlightTimeoutRef.current !== null) {
+      window.clearTimeout(highlightTimeoutRef.current)
+    }
+
+    highlightTimeoutRef.current = window.setTimeout(() => {
+      setHighlightedLogDate(null)
+      highlightTimeoutRef.current = null
+    }, 2200)
   }
 
   const entryToDelete = deleteEntryId
@@ -1192,14 +1599,14 @@ function App() {
             className="import-button"
             onClick={() => importInputRef.current?.click()}
           >
-            Import JSON
+            Import
           </button>
 
           <input
             ref={importInputRef}
             className="visually-hidden"
             type="file"
-            accept="application/json,.json"
+            accept="application/json,text/csv,.json,.csv"
             onChange={importEntries}
           />
 
@@ -1314,20 +1721,18 @@ function App() {
           </div>
         </form>
         {loadError && <p className="file-error" role="alert">{loadError}</p>}
-        {saveStatus && (
-          <p
-            className={`file-status ${saveStatus.type}`}
-            role={saveStatus.type === 'error' ? 'alert' : 'status'}
-          >
-            {saveStatus.message}
-          </p>
-        )}
       </section>
 
       <h2 className="section-title" id="personal-bests-title">Personal Bests</h2>
       <section className="personal-bests-panel" aria-labelledby="personal-bests-title">
         {personalBests.map((best) => (
-          <article className="personal-best-card" key={best.label}>
+          <button
+            type="button"
+            className="personal-best-card"
+            disabled={!best.date}
+            key={best.label}
+            onClick={() => scrollToLogDate(best.date)}
+          >
             <h3>{best.label}</h3>
             <p>{best.value}</p>
             {best.date ? (
@@ -1335,7 +1740,7 @@ function App() {
             ) : (
               <span>No record yet</span>
             )}
-          </article>
+          </button>
         ))}
       </section>
 
@@ -1434,7 +1839,7 @@ function App() {
         </div>
       </div>
       <section className="stats-panel" aria-labelledby="stats-title">
-        <div className="stats-card">
+        <div className="stats-card summary-stats-card">
           <svg
             className="stats-chart"
             viewBox="0 0 800 250"
@@ -1609,6 +2014,210 @@ function App() {
         </div>
       </section>
 
+      <div className="section-title-row">
+        <h2 className="section-title" id="running-trend-title">
+          Running Trend
+        </h2>
+        <div className="chart-controls">
+          <div className="chart-control-group">
+            <span>Metric</span>
+            <div className="range-control" aria-label="Running trend metric">
+              {[
+                { label: 'Distance', value: 'distance' as const },
+                { label: 'Pace', value: 'pace' as const },
+              ].map((metric) => (
+                <button
+                  type="button"
+                  aria-pressed={runningTrendMetric === metric.value}
+                  className={runningTrendMetric === metric.value ? 'active' : ''}
+                  key={metric.value}
+                  onClick={() => setRunningTrendMetric(metric.value)}
+                >
+                  {metric.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="chart-control-group">
+            <span>Range</span>
+            <div className="range-control" aria-label="Running trend range">
+              {chartAggregations.map((aggregation) => (
+                <button
+                  type="button"
+                  aria-pressed={runningTrendAggregation === aggregation.value}
+                  className={
+                    runningTrendAggregation === aggregation.value ? 'active' : ''
+                  }
+                  key={aggregation.value}
+                  onClick={() => setRunningTrendAggregation(aggregation.value)}
+                >
+                  {aggregation.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+      <section className="stats-panel" aria-labelledby="running-trend-title">
+        <div className="stats-card running-trend-card">
+          <svg
+            className="stats-chart running-trend-chart"
+            viewBox="0 0 800 250"
+            role="img"
+            aria-labelledby="running-trend-title"
+          >
+            <line x1="72" y1="34" x2="72" y2="176" />
+            <line x1="760" y1="34" x2="760" y2="176" />
+            <line x1="72" y1="176" x2="760" y2="176" />
+            {hasRunningTrendMetricData && <line x1="72" y1="105" x2="760" y2="105" />}
+            <line x1="72" y1="34" x2="760" y2="34" />
+
+            {hasRunningTrendMetricData &&
+              (runningTrendMetric === 'distance'
+                ? runningTrend.distanceScale
+                : runningTrend.paceScale
+              ).map((value, index) => (
+                <text
+                  className="axis-label distance-label"
+                  key={`trend-scale-${index}`}
+                  x="62"
+                  y={38 + index * 71}
+                >
+                  {runningTrendMetric === 'distance'
+                    ? formatStatValue(value, 'km')
+                    : formatPaceSeconds(value)}
+                </text>
+              ))}
+
+            {hasRunningTrendMetricData && (
+              <>
+                <line
+                  className={`trend-average-line ${
+                    runningTrendMetric === 'distance'
+                      ? 'trend-distance-line'
+                      : 'trend-pace-line'
+                  }`}
+                  x1="72"
+                  x2="760"
+                  y1={
+                    runningTrendMetric === 'distance'
+                      ? runningTrend.averageDistanceY
+                      : (runningTrend.averagePaceY ?? 176)
+                  }
+                  y2={
+                    runningTrendMetric === 'distance'
+                      ? runningTrend.averageDistanceY
+                      : (runningTrend.averagePaceY ?? 176)
+                  }
+                />
+                <path
+                  className={`trend-line ${
+                    runningTrendMetric === 'distance'
+                      ? 'trend-distance-line'
+                      : 'trend-pace-line'
+                  }`}
+                  d={
+                    runningTrendMetric === 'distance'
+                      ? runningTrend.distancePath
+                      : runningTrend.pacePath
+                  }
+                />
+
+                {runningTrend.dateLabels.map((point) => (
+                  <Fragment key={`trend-label-${point.date}`}>
+                    <line
+                      className="date-tick"
+                      x1={point.x}
+                      x2={point.x}
+                      y1="176"
+                      y2="186"
+                    />
+                    <text className="date-label" x={point.x} y="205">
+                      {point.label}
+                    </text>
+                  </Fragment>
+                ))}
+              </>
+            )}
+          </svg>
+
+          {!hasRunningTrendMetricData && (
+            <div className="chart-empty-state">
+              <h3>
+                {hasRunningTrendData ? 'No pace data yet' : 'No running data yet'}
+              </h3>
+              <p>
+                {hasRunningTrendData
+                  ? 'Add running time to saved runs. Average pace will appear here.'
+                  : 'Add running distance and time above. Saved running trends will appear here.'}
+              </p>
+            </div>
+          )}
+
+          <dl className="stats-legend trend-legend">
+            <div>
+              <dt>
+                <span
+                  className={`legend-swatch ${
+                    runningTrendMetric === 'distance'
+                      ? 'trend-distance-swatch'
+                      : 'trend-pace-swatch'
+                  }`}
+                />
+                {runningTrendMetric === 'distance'
+                  ? `Best ${runningTrendAggregation} distance`
+                  : `Best ${runningTrendAggregation} avg pace`}
+              </dt>
+              <dd>
+                {hasRunningTrendMetricData
+                  ? runningTrendMetric === 'distance'
+                    ? formatStatValue(
+                        Math.max(
+                          ...runningTrend.points.map((point) => point.distance),
+                        ),
+                        'km',
+                      )
+                    : formatPaceSeconds(
+                        Math.min(
+                          ...runningTrend.points
+                            .map((point) => point.paceSeconds)
+                            .filter(
+                              (paceSeconds): paceSeconds is number =>
+                                paceSeconds !== null,
+                            ),
+                        ),
+                      )
+                  : '-'}
+              </dd>
+            </div>
+            <div>
+              <dt>
+                <span
+                  className={`legend-swatch ${
+                    runningTrendMetric === 'distance'
+                      ? 'trend-distance-swatch'
+                      : 'trend-pace-swatch'
+                  }`}
+                />
+                {runningTrendMetric === 'distance'
+                  ? `Avg ${runningTrendAggregation} distance`
+                  : 'Total avg pace'}
+              </dt>
+              <dd>
+                {hasRunningTrendMetricData
+                  ? runningTrendMetric === 'distance'
+                    ? formatStatValue(runningTrend.averageDistance, 'km')
+                    : runningTrend.averagePaceSeconds !== null
+                      ? formatPaceSeconds(runningTrend.averagePaceSeconds)
+                      : '-'
+                  : '-'}
+              </dd>
+            </div>
+          </dl>
+        </div>
+      </section>
+
       <h2 className="section-title" id="log-title">Log</h2>
       <section className="log-panel" aria-labelledby="log-title">
         {sortedEntries.length > 0 ? (
@@ -1633,7 +2242,14 @@ function App() {
               <tbody>
                 {sortedEntries.map((entry) => (
                   <Fragment key={entry.id}>
-                    <tr>
+                    <tr
+                      className={
+                        highlightedLogDate === entry.date ? 'highlighted-row' : ''
+                      }
+                      ref={(element) => {
+                        logRowRefs.current[entry.date] = element
+                      }}
+                    >
                       <td>{formatWeekday(entry.date)}</td>
                       <td>
                         <time dateTime={entry.date}>{formatDate(entry.date)}</time>
@@ -1645,7 +2261,7 @@ function App() {
                       </td>
                       <td className="numeric">{entry.running?.time ?? ''}</td>
                       <td className="numeric">
-                        {entry.running
+                        {entry.running?.time
                           ? formatPace(
                               entry.running.distanceKm,
                               entry.running.time,
@@ -1858,7 +2474,11 @@ function App() {
       )}
 
       {deletedEntry && (
-        <div className="undo-toast" role="status" aria-live="polite">
+        <div
+          className={`app-toast undo-toast ${saveStatus ? 'stacked' : ''}`}
+          role="status"
+          aria-live="polite"
+        >
           <span>
             Deleted entry for{' '}
             <time dateTime={deletedEntry.date}>{formatDate(deletedEntry.date)}</time>
@@ -1867,6 +2487,16 @@ function App() {
           <button type="button" onClick={undoDelete}>
             Undo
           </button>
+        </div>
+      )}
+
+      {saveStatus && (
+        <div
+          className={`app-toast status-toast ${saveStatus.type}`}
+          role={saveStatus.type === 'error' ? 'alert' : 'status'}
+          aria-live="polite"
+        >
+          <span>{saveStatus.message}</span>
         </div>
       )}
     </main>

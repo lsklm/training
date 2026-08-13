@@ -299,24 +299,6 @@ button:focus-visible {
   margin-top: 14px;
 }
 
-.file-status {
-  margin-top: 14px;
-  font-size: 13px;
-  font-weight: 750;
-}
-
-.file-status.saving {
-  color: var(--muted);
-}
-
-.file-status.saved {
-  color: var(--accent);
-}
-
-.file-status.error {
-  color: var(--danger);
-}
-
 .section-title {
   display: inline-flex;
   align-items: center;
@@ -425,11 +407,32 @@ button:focus-visible {
 }
 
 .personal-best-card {
+  display: block;
+  width: 100%;
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--card-bg);
+  color: inherit;
   box-shadow: var(--shadow-sm);
+  cursor: pointer;
   padding: 14px;
+  text-align: left;
+}
+
+.personal-best-card:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--table-hover);
+  transform: translateY(-1px);
+}
+
+.personal-best-card:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.personal-best-card:disabled:hover {
+  background: var(--card-bg);
+  transform: none;
 }
 
 .personal-best-card h3 {
@@ -465,6 +468,18 @@ button:focus-visible {
   padding-right: 0;
 }
 
+.running-trend-card {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  padding-right: 22px;
+}
+
+.summary-stats-card {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  padding-right: 22px;
+}
+
 .stats-chart {
   width: 100%;
   min-height: 250px;
@@ -493,6 +508,16 @@ button:focus-visible {
   line-height: 1.45;
 }
 
+.running-trend-card .chart-empty-state {
+  left: 50%;
+  width: min(360px, calc(100% - 80px));
+}
+
+.summary-stats-card .chart-empty-state {
+  left: 50%;
+  width: min(360px, calc(100% - 80px));
+}
+
 .stats-chart line {
   stroke: var(--border);
   stroke-width: 1;
@@ -508,6 +533,11 @@ button:focus-visible {
   opacity: 1;
 }
 
+.stats-chart path,
+.stats-chart circle {
+  transition: opacity 0.16s ease;
+}
+
 .stats-chart .chart-hit-area {
   cursor: crosshair;
   fill: transparent;
@@ -517,7 +547,7 @@ button:focus-visible {
 
 .stats-chart text {
   fill: var(--muted);
-  font-size: 12px;
+  font-size: 10px;
   font-weight: 700;
 }
 
@@ -531,13 +561,13 @@ button:focus-visible {
 }
 
 .stats-chart .axis-label {
-  font-size: 11px;
+  font-size: 9px;
   font-variant-numeric: tabular-nums;
 }
 
 .stats-chart .chart-value-label {
   fill: var(--text-h);
-  font-size: 10px;
+  font-size: 9px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   pointer-events: none;
@@ -550,6 +580,31 @@ button:focus-visible {
 
 .stats-chart .reps-label {
   text-anchor: start;
+}
+
+.stats-chart .pace-label {
+  text-anchor: start;
+}
+
+.running-trend-chart .trend-line {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+
+.running-trend-chart .trend-distance-line {
+  stroke: var(--chart-distance);
+}
+
+.running-trend-chart .trend-pace-line {
+  stroke: var(--chart-crunches);
+}
+
+.running-trend-chart .trend-average-line {
+  opacity: 0.42;
+  stroke-dasharray: 5 5;
+  stroke-width: 1.4;
 }
 
 .distance {
@@ -593,6 +648,35 @@ button:focus-visible {
   min-width: 0;
 }
 
+.trend-legend dt {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 750;
+}
+
+.trend-legend {
+  display: flex;
+  align-items: center;
+  justify-content: start;
+  align-content: start;
+  gap: 8px;
+  margin-top: -28px;
+  margin-bottom: 12px;
+  padding-left: 90px;
+  padding-right: 0;
+}
+
+.trend-legend div {
+  flex: 0 0 auto;
+  width: max-content;
+  justify-self: start;
+  grid-template-columns: auto auto;
+  padding: 8px 10px;
+}
+
 .stats-legend button {
   display: inline-flex;
   align-items: center;
@@ -629,11 +713,35 @@ button:focus-visible {
   white-space: nowrap;
 }
 
+.summary-stats-card .stats-legend {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  margin-top: -24px;
+  margin-bottom: 12px;
+  padding-left: 72px;
+  padding-right: 10px;
+}
+
+.summary-stats-card .stats-legend div {
+  flex: 0 0 auto;
+  min-width: 150px;
+}
+
 .legend-swatch {
   width: 10px;
   height: 10px;
   border-radius: 999px;
   flex: 0 0 auto;
+}
+
+.trend-distance-swatch {
+  background: var(--chart-distance);
+}
+
+.trend-pace-swatch {
+  background: var(--chart-crunches);
 }
 
 .chart-tooltip {
@@ -753,6 +861,10 @@ button:focus-visible {
 
 .entry-table tbody tr:hover td {
   background: var(--table-hover);
+}
+
+.entry-table tbody tr.highlighted-row td {
+  background: var(--accent-bg);
 }
 
 .entry-table td {
@@ -904,7 +1016,7 @@ button:focus-visible {
   background: var(--danger);
 }
 
-.undo-toast {
+.app-toast {
   position: fixed;
   right: 24px;
   bottom: 24px;
@@ -921,13 +1033,13 @@ button:focus-visible {
   padding: 12px 14px 12px 16px;
 }
 
-.undo-toast span {
+.app-toast span {
   color: var(--muted);
   font-size: 14px;
   font-weight: 650;
 }
 
-.undo-toast time {
+.app-toast time {
   color: var(--text-h);
   font-weight: 750;
 }
@@ -935,6 +1047,18 @@ button:focus-visible {
 .undo-toast button {
   min-height: 34px;
   padding: 6px 12px;
+}
+
+.undo-toast.stacked {
+  bottom: 86px;
+}
+
+.status-toast.saved span {
+  color: var(--accent);
+}
+
+.status-toast.error span {
+  color: var(--danger);
 }
 
 @media (max-width: 760px) {
@@ -1015,12 +1139,16 @@ button:focus-visible {
     transform: none;
   }
 
-  .undo-toast {
+  .app-toast {
     right: 12px;
     bottom: 12px;
     left: 12px;
     max-width: none;
     justify-content: space-between;
+  }
+
+  .undo-toast.stacked {
+    bottom: 74px;
   }
 }
 

@@ -12,14 +12,16 @@ A small local training log app for tracking running and bodyweight exercises.
 - Same-date entries are summarized into one daily row.
 - Running pace is calculated automatically from distance and time.
 - Weekly, monthly, and all-time totals summarize all saved entries, including average pace.
-- Personal bests show longest distance, fastest pace, and highest exercise counts.
-- Chart view supports 7, 30, and 90 day ranges.
+- Personal bests show longest distance, fastest pace, and highest daily exercise totals.
+- Running line chart has metric and range toggles for distance or average pace by day, week, or month.
+- Running trend charts include only periods with saved running data.
+- Summary chart view supports 7, 30, and 90 day ranges.
 - Chart data can be viewed by day, week, or month.
 - Distance and configured exercise metrics can be shown or hidden in the chart.
 - Chart tooltips show all metric values for the selected day, week, or month.
 - Edit and delete entries from the log table.
 - Export the current saved entries as a JSON backup.
-- Import a validated JSON backup before replacing saved entries.
+- Import a validated JSON backup or CSV export into existing saved entries.
 - Data is saved to a local JSON file.
 - Light and dark themes with a manual theme switch.
 - Exercise fields, totals, chart metrics, and log columns are generated from the `exerciseTypes` list in `src/App.tsx`.
@@ -60,7 +62,9 @@ Use the `Export JSON` button in the page header to download the current entries 
 training-log-backup-20260813.json
 ```
 
-Use `Import JSON` to select a backup file. The app validates the JSON before replacing existing entries. A valid import must be an array of entries with:
+Use `Import` to select a JSON backup or CSV file. The app validates the file before adding it to existing entries. Imported rows with matching dates are summarized into the existing daily row.
+
+A valid JSON import must be an array of entries with:
 
 - `id`: non-empty string
 - `date`: `YYYY-MM-DD`
@@ -68,6 +72,17 @@ Use `Import JSON` to select a backup file. The app validates the JSON before rep
 - optional `running.time`: `mm:ss` or `h:mm:ss`
 - optional `exercises`: object of whole-number counts
 - optional `notes`: text
+
+A CSV import can be exported from Excel as CSV UTF-8. Supported headers:
+
+- `date` in `2.01.2025` or `2025-01-02` format
+- `run km`, `run distance`, or `distance`
+- `time` or `run time`
+- configured exercise labels such as `push-ups`, `crunches`, `pull-ups`
+- optional `notes`
+
+CSV rows with only a date and no training values are skipped.
+CSV rows with running distance but no time are imported as distance-only runs.
 
 ## Development
 
