@@ -32,6 +32,13 @@
   gap: 14px;
 }
 
+.personal-bests-panel {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
 .entry-panel {
   background: var(--entry-card-bg);
   box-shadow: var(--shadow-md);
@@ -147,10 +154,18 @@
   display: block;
 }
 
+.entry-form-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(320px, 1fr);
+  gap: 14px;
+  align-items: stretch;
+}
+
 .form-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   align-items: end;
+  align-content: start;
   gap: 12px;
 }
 
@@ -166,7 +181,8 @@ label {
   font-weight: 750;
 }
 
-input {
+input,
+textarea {
   min-width: 0;
   width: 100%;
   box-sizing: border-box;
@@ -186,14 +202,43 @@ input {
     outline-color 0.16s ease;
 }
 
-input::placeholder {
+textarea {
+  resize: vertical;
+  min-height: 46px;
+}
+
+input::placeholder,
+textarea::placeholder {
   color: var(--muted);
 }
 
-input:focus {
+input:focus,
+textarea:focus {
   border-color: var(--accent);
   outline: 3px solid var(--accent-bg);
   box-shadow: 0 0 0 1px var(--accent);
+}
+
+.note-field {
+  grid-column: 1 / -1;
+}
+
+.entry-note-field {
+  grid-column: auto;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  gap: 6px;
+}
+
+.entry-note-field textarea {
+  height: 100%;
+  min-height: 0;
+}
+
+.entry-form-actions {
+  grid-column: 1 / -1;
+  justify-content: flex-end;
+  margin-top: 0;
 }
 
 .form-actions {
@@ -206,6 +251,10 @@ input:focus {
 .form-actions button {
   min-height: 46px;
   width: 100%;
+}
+
+.form-actions.entry-form-actions button {
+  width: max-content;
 }
 
 button {
@@ -373,6 +422,37 @@ button:focus-visible {
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.personal-best-card {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card-bg);
+  box-shadow: var(--shadow-sm);
+  padding: 14px;
+}
+
+.personal-best-card h3 {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 800;
+  margin: 0 0 8px;
+  text-transform: uppercase;
+}
+
+.personal-best-card p {
+  color: var(--text-h);
+  font-size: 18px;
+  font-weight: 850;
+  margin: 0 0 5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.personal-best-card time,
+.personal-best-card span {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
 }
 
 .stats-card {
@@ -654,6 +734,14 @@ button:focus-visible {
   text-align: center;
 }
 
+.entry-table .note-cell {
+  min-width: 180px;
+  max-width: 260px;
+  color: var(--muted);
+  line-height: 1.35;
+  white-space: pre-wrap;
+}
+
 .entry-table th:last-child,
 .entry-table td:last-child {
   padding-inline: 12px;
@@ -879,6 +967,14 @@ button:focus-visible {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  .entry-form-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .entry-note-field textarea {
+    min-height: 86px;
+  }
+
   .stats-card {
     grid-template-columns: 1fr;
   }
@@ -900,6 +996,10 @@ button:focus-visible {
 
   .totals-panel {
     grid-template-columns: 1fr;
+  }
+
+  .personal-bests-panel {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .stats-legend {
@@ -934,6 +1034,10 @@ button:focus-visible {
   }
 
   .form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .personal-bests-panel {
     grid-template-columns: 1fr;
   }
 

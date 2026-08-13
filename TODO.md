@@ -1,11 +1,5 @@
 # TODO
 
-## Training Metrics
-
-- Add personal bests for distance, pace, and repetition counts.
-- Add average pace for week, month, and all-time totals.
-- Add optional notes per day.
-
 ## Technical
 
 - Move API/data validation into shared helpers.

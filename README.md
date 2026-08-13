@@ -8,9 +8,11 @@ A small local training log app for tracking running and bodyweight exercises.
   - Running distance
   - Running time
   - Configured bodyweight exercise counts
+  - Optional notes
 - Same-date entries are summarized into one daily row.
 - Running pace is calculated automatically from distance and time.
-- Weekly, monthly, and all-time totals summarize all saved entries.
+- Weekly, monthly, and all-time totals summarize all saved entries, including average pace.
+- Personal bests show longest distance, fastest pace, and highest exercise counts.
 - Chart view supports 7, 30, and 90 day ranges.
 - Chart data can be viewed by day, week, or month.
 - Distance and configured exercise metrics can be shown or hidden in the chart.
@@ -35,6 +37,7 @@ Bodyweight exercise counts are saved on each entry under an `exercises` object:
 ```json
 {
   "date": "2026-08-12",
+  "notes": "Felt strong.",
   "exercises": {
     "pushUps": 70,
     "crunches": 50
@@ -64,6 +67,7 @@ Use `Import JSON` to select a backup file. The app validates the JSON before rep
 - optional `running.distanceKm`: positive number
 - optional `running.time`: `mm:ss` or `h:mm:ss`
 - optional `exercises`: object of whole-number counts
+- optional `notes`: text
 
 ## Development
 

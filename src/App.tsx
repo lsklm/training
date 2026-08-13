@@ -10,6 +10,7 @@ type TrainingEntry = {
     time: string
   }
   exercises?: Record<string, number>
+  notes?: string
 }
 
 type TrainingForm = {
@@ -17,6 +18,7 @@ type TrainingForm = {
   runningDistance: string
   runningTime: string
   exercises: Record<string, string>
+  notes: string
 }
 
 type ExerciseType = {
@@ -49,6 +51,12 @@ type PeriodTotals = {
   distance: number
   runTimeSeconds: number
   exercises: Record<string, number>
+}
+
+type PersonalBest = {
+  label: string
+  value: string
+  date: string
 }
 
 type Theme = 'light' | 'dark'
@@ -109,6 +117,7 @@ const defaultForm = (): TrainingForm => ({
   exercises: Object.fromEntries(
     exerciseTypes.map((exercise) => [exercise.key, '']),
   ),
+  notes: '',
 })
 
 const parseDurationSeconds = (time: string) => {
@@ -193,6 +202,16 @@ const validateImportedEntries = (value: unknown): TrainingEntry[] | string => {
       date: entry.date,
     }
 
+    if (entry.notes !== undefined) {
+      if (typeof entry.notes !== 'string') {
+        throw new Error(`${entryLabel} notes must be text.`)
+      }
+
+      if (entry.notes.trim()) {
+        importedEntry.notes = entry.notes.trim()
+      }
+    }
+
     if (entry.running !== undefined) {
       if (!isRecord(entry.running)) {
         throw new Error(`${entryLabel} running data must be an object.`)
@@ -246,8 +265,8 @@ const validateImportedEntries = (value: unknown): TrainingEntry[] | string => {
       }
     }
 
-    if (!importedEntry.running && !importedEntry.exercises) {
-      throw new Error(`${entryLabel} needs running data or exercise counts.`)
+    if (!importedEntry.running && !importedEntry.exercises && !importedEntry.notes) {
+      throw new Error(`${entryLabel} needs running data, exercise counts, or notes.`)
     }
 
     return importedEntry
@@ -267,6 +286,10 @@ const normalizeEntry = (entry: TrainingEntry): TrainingEntry => {
 
   if (Object.keys(exercises).length > 0) {
     normalizedEntry.exercises = exercises
+  }
+
+  if (entry.notes?.trim()) {
+    normalizedEntry.notes = entry.notes.trim()
   }
 
   return normalizedEntry
@@ -309,6 +332,12 @@ const summarizeEntries = (sourceEntries: TrainingEntry[]) => {
         [exerciseKey]: (current.exercises?.[exerciseKey] ?? 0) + value,
       }
     })
+
+    if (entry.notes) {
+      current.notes = current.notes
+        ? `${current.notes}\n${entry.notes}`
+        : entry.notes
+    }
   })
 
   return Array.from(entriesByDate.values())
@@ -451,6 +480,91 @@ const getTotalsSince = (sourceEntries: TrainingEntry[], startDate: Date) =>
 
     return totals
   }, emptyTotals())
+
+const getPersonalBests = (sourceEntries: TrainingEntry[]) => {
+  const bestDistanceEntry = sourceEntries.reduce<TrainingEntry | null>(
+    (bestEntry, entry) => {
+      if (!entry.running) {
+        return bestEntry
+      }
+
+      if (
+        !bestEntry?.running ||
+        entry.running.distanceKm > bestEntry.running.distanceKm
+      ) {
+        return entry
+      }
+
+      return bestEntry
+    },
+    null,
+  )
+
+  const bestPaceEntry = sourceEntries.reduce<TrainingEntry | null>(
+    (bestEntry, entry) => {
+      if (!entry.running) {
+        return bestEntry
+      }
+
+      const entrySeconds = parseDurationSeconds(entry.running.time)
+      const bestSeconds = bestEntry?.running
+        ? parseDurationSeconds(bestEntry.running.time)
+        : null
+
+      if (
+        entrySeconds === null ||
+        entry.running.distanceKm <= 0 ||
+        (bestSeconds !== null &&
+          bestEntry?.running &&
+          entrySeconds / entry.running.distanceKm >=
+            bestSeconds / bestEntry.running.distanceKm)
+      ) {
+        return bestEntry
+      }
+
+      return entry
+    },
+    null,
+  )
+
+  const exerciseBests = exerciseTypes.map((exercise) => {
+    const bestEntry = sourceEntries.reduce<TrainingEntry | null>(
+      (currentBest, entry) =>
+        getExerciseValue(entry, exercise.key) >
+        (currentBest ? getExerciseValue(currentBest, exercise.key) : 0)
+          ? entry
+          : currentBest,
+      null,
+    )
+
+    return {
+      label: exercise.label,
+      value:
+        bestEntry && getExerciseValue(bestEntry, exercise.key) > 0
+          ? getExerciseValue(bestEntry, exercise.key).toLocaleString()
+          : '-',
+      date: bestEntry ? bestEntry.date : '',
+    }
+  })
+
+  return [
+    {
+      label: 'Distance',
+      value: bestDistanceEntry?.running
+        ? formatStatValue(bestDistanceEntry.running.distanceKm, 'km')
+        : '-',
+      date: bestDistanceEntry?.date ?? '',
+    },
+    {
+      label: 'Pace',
+      value: bestPaceEntry?.running
+        ? formatPace(bestPaceEntry.running.distanceKm, bestPaceEntry.running.time)
+        : '-',
+      date: bestPaceEntry?.date ?? '',
+    },
+    ...exerciseBests,
+  ]
+}
 
 const getPreferredTheme = (): Theme => {
   const storedTheme = window.localStorage.getItem(themeStorageKey)
@@ -766,6 +880,11 @@ function App() {
     }
   }, [entries])
 
+  const personalBests = useMemo<PersonalBest[]>(
+    () => getPersonalBests(entries),
+    [entries],
+  )
+
   const saveEntries = async (nextEntries: TrainingEntry[]) => {
     const summarizedEntries = summarizeEntries(nextEntries)
     setEntries(summarizedEntries)
@@ -859,9 +978,10 @@ function App() {
       ([, value]) => value !== '',
     )
     const hasExercises = exerciseEntries.length > 0
+    const notes = entryForm.notes.trim()
 
-    if (!hasRun && !hasExercises) {
-      return 'Add at least one exercise value.'
+    if (!hasRun && !hasExercises && !notes) {
+      return 'Add at least one training value or note.'
     }
 
     if (hasRun && (!entryForm.runningDistance || !entryForm.runningTime)) {
@@ -890,6 +1010,10 @@ function App() {
       )
     }
 
+    if (notes) {
+      entry.notes = notes
+    }
+
     return entry
   }
 
@@ -903,6 +1027,7 @@ function App() {
         getExerciseValue(entry, exercise.key)?.toString() || '',
       ]),
     ),
+    notes: entry.notes ?? '',
   })
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -1115,61 +1240,74 @@ function App() {
 
       <section className="entry-panel" aria-label="Add training entry">
         <form className="training-form" onSubmit={handleSubmit}>
-          <div className="form-grid" aria-label="Training values">
-            <label>
-              <span>Date</span>
-              <input
-                type="date"
-                value={form.date}
-                onChange={(event) => updateForm('date', event.target.value)}
-                required
-              />
-            </label>
+          <div className="entry-form-layout">
+            <div className="form-grid" aria-label="Training values">
+              <label>
+                <span>Date</span>
+                <input
+                  type="date"
+                  value={form.date}
+                  onChange={(event) => updateForm('date', event.target.value)}
+                  required
+                />
+              </label>
 
-            <label>
-              <span>Run distance</span>
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                inputMode="decimal"
-                placeholder="km"
-                value={form.runningDistance}
-                onChange={(event) =>
-                  updateForm('runningDistance', event.target.value)
-                }
-              />
-            </label>
-
-            <label>
-              <span>Run time</span>
-              <input
-                type="text"
-                inputMode="numeric"
-                placeholder="mm:ss or h:mm:ss"
-                value={form.runningTime}
-                onChange={(event) => updateForm('runningTime', event.target.value)}
-              />
-            </label>
-
-            {exerciseTypes.map((exercise) => (
-              <label key={exercise.key}>
-                <span>{exercise.label}</span>
+              <label>
+                <span>Run distance</span>
                 <input
                   type="number"
                   min="0"
-                  step="1"
-                  inputMode="numeric"
-                  placeholder="count"
-                  value={form.exercises[exercise.key] ?? ''}
+                  step="0.01"
+                  inputMode="decimal"
+                  placeholder="km"
+                  value={form.runningDistance}
                   onChange={(event) =>
-                    updateFormExercise(exercise.key, event.target.value)
+                    updateForm('runningDistance', event.target.value)
                   }
                 />
               </label>
-            ))}
 
-            <div className="form-actions">
+              <label>
+                <span>Run time</span>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  placeholder="mm:ss or h:mm:ss"
+                  value={form.runningTime}
+                  onChange={(event) =>
+                    updateForm('runningTime', event.target.value)
+                  }
+                />
+              </label>
+
+              {exerciseTypes.map((exercise) => (
+                <label key={exercise.key}>
+                  <span>{exercise.label}</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="1"
+                    inputMode="numeric"
+                    placeholder="count"
+                    value={form.exercises[exercise.key] ?? ''}
+                    onChange={(event) =>
+                      updateFormExercise(exercise.key, event.target.value)
+                    }
+                  />
+                </label>
+              ))}
+            </div>
+
+            <label className="note-field entry-note-field">
+              <span>Notes</span>
+              <textarea
+                placeholder="optional"
+                value={form.notes}
+                onChange={(event) => updateForm('notes', event.target.value)}
+              />
+            </label>
+
+            <div className="form-actions entry-form-actions">
               <button type="submit">Add entry</button>
               {error && <p role="alert">{error}</p>}
             </div>
@@ -1184,6 +1322,21 @@ function App() {
             {saveStatus.message}
           </p>
         )}
+      </section>
+
+      <h2 className="section-title" id="personal-bests-title">Personal Bests</h2>
+      <section className="personal-bests-panel" aria-labelledby="personal-bests-title">
+        {personalBests.map((best) => (
+          <article className="personal-best-card" key={best.label}>
+            <h3>{best.label}</h3>
+            <p>{best.value}</p>
+            {best.date ? (
+              <time dateTime={best.date}>{formatDate(best.date)}</time>
+            ) : (
+              <span>No record yet</span>
+            )}
+          </article>
+        ))}
       </section>
 
       <h2 className="section-title" id="totals-title">Totals</h2>
@@ -1203,6 +1356,18 @@ function App() {
               <div>
                 <dt>Run time</dt>
                 <dd>{formatDurationSeconds(period.totals.runTimeSeconds)}</dd>
+              </div>
+              <div>
+                <dt>Avg pace</dt>
+                <dd>
+                  {period.totals.distance > 0
+                    ? `${formatDurationSeconds(
+                        Math.round(
+                          period.totals.runTimeSeconds / period.totals.distance,
+                        ),
+                      )} /km`
+                    : '-'}
+                </dd>
               </div>
               {exerciseTypes.map((exercise) => (
                 <div key={exercise.key}>
@@ -1461,6 +1626,7 @@ function App() {
                       {exercise.label}
                     </th>
                   ))}
+                  <th scope="col">Notes</th>
                   <th className="actions-column" scope="col">Actions</th>
                 </tr>
               </thead>
@@ -1493,6 +1659,7 @@ function App() {
                             : ''}
                         </td>
                       ))}
+                      <td className="note-cell">{entry.notes ?? ''}</td>
                       <td className="actions-column">
                         <div className="row-actions">
                           <button
@@ -1622,6 +1789,14 @@ function App() {
                   />
                 </label>
               ))}
+
+              <label className="note-field">
+                <span>Notes</span>
+                <textarea
+                  value={editForm.notes}
+                  onChange={(event) => updateEditForm('notes', event.target.value)}
+                />
+              </label>
 
               {editError && <p role="alert">{editError}</p>}
 
