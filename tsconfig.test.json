@@ -1,0 +1,16 @@
+{
+  "compilerOptions": {
+    "target": "es2023",
+    "lib": ["ES2023", "DOM"],
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "types": ["node"],
+    "skipLibCheck": true,
+    "strict": true,
+    "verbatimModuleSyntax": true,
+    "moduleDetection": "force",
+    "rootDir": ".",
+    "outDir": ".test-dist"
+  },
+  "include": ["src/trainingData.ts", "trainingLogFileApi.ts", "tests/**/*.test.ts"]
+}

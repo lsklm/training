@@ -125,6 +125,7 @@ Examples:
 ## Project Structure
 
 - `src/App.tsx`: app logic, forms, table, chart, modals
+- `src/trainingData.ts`: shared entry types, validation, CSV parsing, and normalization
 - `src/App.css`: component styling
 - `src/index.css`: theme variables and global styling
 - `vite.config.ts`: local JSON file API middleware

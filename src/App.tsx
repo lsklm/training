@@ -1,17 +1,22 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import type { ChangeEvent, FormEvent } from 'react'
+import {
+  calculatePaceSeconds,
+  dateKeyFromDate,
+  exerciseTypes,
+  formatDurationSeconds,
+  getExerciseValue,
+  getMonthStart,
+  getWeekStart,
+  parseCsvEntries,
+  parseDurationSeconds,
+  parseEntryDate,
+  sumDistance,
+  summarizeEntries,
+  validateImportedEntries,
+} from './trainingData'
+import type { TrainingEntry } from './trainingData'
 import './App.css'
-
-type TrainingEntry = {
-  id: string
-  date: string
-  running?: {
-    distanceKm: number
-    time?: string
-  }
-  exercises?: Record<string, number>
-  notes?: string
-}
 
 type TrainingForm = {
   date: string
@@ -19,12 +24,6 @@ type TrainingForm = {
   runningTime: string
   exercises: Record<string, string>
   notes: string
-}
-
-type ExerciseType = {
-  key: string
-  label: string
-  className: string
 }
 
 type ChartMetric = {
@@ -87,12 +86,6 @@ const chartAggregations: Array<{ label: string; value: ChartAggregation }> = [
   { label: 'Month', value: 'month' },
 ]
 
-const exerciseTypes: ExerciseType[] = [
-  { key: 'pushUps', label: 'Push-ups', className: 'pushups' },
-  { key: 'crunches', label: 'Crunches', className: 'crunches' },
-  { key: 'pullUps', label: 'Pull-ups', className: 'pullups' },
-]
-
 const chartMetrics: ChartMetric[] = [
   {
     key: 'distance',
@@ -116,11 +109,6 @@ const today = () => {
   return offsetDate.toISOString().slice(0, 10)
 }
 
-const dateKeyFromDate = (date: Date) => {
-  const offsetDate = new Date(date.getTime() - date.getTimezoneOffset() * 60000)
-  return offsetDate.toISOString().slice(0, 10)
-}
-
 const defaultForm = (): TrainingForm => ({
   date: today(),
   runningDistance: '',
@@ -131,412 +119,18 @@ const defaultForm = (): TrainingForm => ({
   notes: '',
 })
 
-const parseDurationSeconds = (time: string) => {
-  const parts = time.split(':').map(Number)
-  const isValid =
-    parts.length >= 2 &&
-    parts.length <= 3 &&
-    parts.every((part) => Number.isInteger(part) && part >= 0) &&
-    parts.slice(1).every((part) => part < 60)
-
-  if (!isValid) {
-    return null
-  }
-
-  return parts.reduce((total, part) => total * 60 + part, 0)
-}
-
-const formatDurationSeconds = (seconds: number) => {
-  const hours = Math.floor(seconds / 3600)
-  const minutes = Math.floor((seconds % 3600) / 60)
-  const remainingSeconds = seconds % 60
-
-  if (hours > 0) {
-    return `${hours}:${String(minutes).padStart(2, '0')}:${String(
-      remainingSeconds,
-    ).padStart(2, '0')}`
-  }
-
-  return `${minutes}:${String(remainingSeconds).padStart(2, '0')}`
-}
-
 const formatPace = (distanceKm: number, time: string) => {
-  const seconds = parseDurationSeconds(time)
+  const seconds = calculatePaceSeconds(distanceKm, time)
 
-  if (seconds === null || distanceKm <= 0) {
+  if (seconds === null) {
     return ''
   }
 
-  return `${formatDurationSeconds(Math.round(seconds / distanceKm))} /km`
+  return `${formatDurationSeconds(seconds)} /km`
 }
 
 const formatPaceSeconds = (seconds: number) =>
   `${formatDurationSeconds(Math.round(seconds))} /km`
-
-const sumDistance = (currentDistance: number, nextDistance: number) =>
-  Math.round((currentDistance + nextDistance) * 100) / 100
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-
-const getEntryExercises = (entry: TrainingEntry) => {
-  return { ...(entry.exercises ?? {}) }
-}
-
-const isValidDateKey = (date: string) => {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-    return false
-  }
-
-  return dateKeyFromDate(parseEntryDate(date)) === date
-}
-
-const normalizeHeader = (header: string) =>
-  header.toLowerCase().replace(/[^a-z0-9]/g, '')
-
-const parseImportedDate = (value: string) => {
-  const trimmedValue = value.trim()
-  const isoMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmedValue)
-  const dottedMatch = /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(trimmedValue)
-
-  if (isoMatch) {
-    return isValidDateKey(trimmedValue) ? trimmedValue : null
-  }
-
-  if (!dottedMatch) {
-    return null
-  }
-
-  const [, day, month, year] = dottedMatch
-  const date = `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`
-
-  return isValidDateKey(date) ? date : null
-}
-
-const parseCsvNumber = (value: string) => {
-  const normalizedValue = value.trim().replace(',', '.')
-
-  if (!normalizedValue) {
-    return null
-  }
-
-  const parsedValue = Number(normalizedValue)
-
-  return Number.isFinite(parsedValue) ? parsedValue : null
-}
-
-const parseCsvRows = (csvText: string) => {
-  const delimiter = csvText.split('\n')[0]?.includes(';') ? ';' : ','
-  const rows: string[][] = []
-  let currentCell = ''
-  let currentRow: string[] = []
-  let isQuoted = false
-
-  for (let index = 0; index < csvText.length; index += 1) {
-    const character = csvText[index]
-    const nextCharacter = csvText[index + 1]
-
-    if (character === '"' && isQuoted && nextCharacter === '"') {
-      currentCell += '"'
-      index += 1
-      continue
-    }
-
-    if (character === '"') {
-      isQuoted = !isQuoted
-      continue
-    }
-
-    if (character === delimiter && !isQuoted) {
-      currentRow.push(currentCell.trim())
-      currentCell = ''
-      continue
-    }
-
-    if ((character === '\n' || character === '\r') && !isQuoted) {
-      if (character === '\r' && nextCharacter === '\n') {
-        index += 1
-      }
-
-      currentRow.push(currentCell.trim())
-      if (currentRow.some((cell) => cell !== '')) {
-        rows.push(currentRow)
-      }
-      currentCell = ''
-      currentRow = []
-      continue
-    }
-
-    currentCell += character
-  }
-
-  currentRow.push(currentCell.trim())
-  if (currentRow.some((cell) => cell !== '')) {
-    rows.push(currentRow)
-  }
-
-  return rows
-}
-
-const parseCsvEntries = (csvText: string): TrainingEntry[] => {
-  const [headers, ...rows] = parseCsvRows(csvText)
-
-  if (!headers || rows.length === 0) {
-    throw new Error('CSV file must include a header row and at least one entry.')
-  }
-
-  const headerIndexes = new Map(
-    headers.map((header, index) => [normalizeHeader(header), index]),
-  )
-  const getColumnIndex = (candidates: string[]) =>
-    candidates
-      .map((candidate) => headerIndexes.get(normalizeHeader(candidate)))
-      .find((index) => index !== undefined)
-
-  const dateIndex = getColumnIndex(['date']) ?? 0
-  const distanceIndex = getColumnIndex(['run km', 'run distance', 'distance'])
-  const timeIndex = getColumnIndex(['time', 'run time'])
-  const notesIndex = getColumnIndex(['notes', 'note'])
-
-  return rows.flatMap((row, index) => {
-    const entryLabel = `CSV row ${index + 2}`
-    const date = parseImportedDate(row[dateIndex] ?? '')
-
-    if (!date) {
-      throw new Error(`${entryLabel} needs a date like 2.01.2025 or 2025-01-02.`)
-    }
-
-    const importedEntry: TrainingEntry = {
-      id: crypto.randomUUID(),
-      date,
-    }
-    const distance =
-      distanceIndex !== undefined ? parseCsvNumber(row[distanceIndex] ?? '') : null
-    const time = timeIndex !== undefined ? (row[timeIndex] ?? '').trim() : ''
-
-    if (distance !== null || time) {
-      if (distance === null || distance <= 0) {
-        throw new Error(`${entryLabel} running distance must be a positive number.`)
-      }
-
-      if (time && parseDurationSeconds(time) === null) {
-        throw new Error(`${entryLabel} running time must use mm:ss or h:mm:ss.`)
-      }
-
-      importedEntry.running = {
-        distanceKm: distance,
-        ...(time ? { time } : {}),
-      }
-    }
-
-    const exercises = Object.fromEntries(
-      exerciseTypes.flatMap((exercise) => {
-        const exerciseIndex = getColumnIndex([exercise.label, exercise.key])
-        const count =
-          exerciseIndex !== undefined ? parseCsvNumber(row[exerciseIndex] ?? '') : null
-
-        if (count === null) {
-          return []
-        }
-
-        if (count < 0 || !Number.isInteger(count)) {
-          throw new Error(`${entryLabel} ${exercise.label} must be a whole number.`)
-        }
-
-        return [[exercise.key, count]]
-      }),
-    )
-
-    if (Object.keys(exercises).length > 0) {
-      importedEntry.exercises = exercises
-    }
-
-    const notes = notesIndex !== undefined ? (row[notesIndex] ?? '').trim() : ''
-    if (notes) {
-      importedEntry.notes = notes
-    }
-
-    if (!importedEntry.running && !importedEntry.exercises && !importedEntry.notes) {
-      return []
-    }
-
-    return [importedEntry]
-  })
-}
-
-const validateImportedEntries = (value: unknown): TrainingEntry[] | string => {
-  if (!Array.isArray(value)) {
-    return 'Import file must contain a JSON array of entries.'
-  }
-
-  return value.map((entry, index) => {
-    const entryLabel = `Entry ${index + 1}`
-
-    if (!isRecord(entry)) {
-      throw new Error(`${entryLabel} must be an object.`)
-    }
-
-    if (typeof entry.id !== 'string' || entry.id.trim() === '') {
-      throw new Error(`${entryLabel} needs a non-empty id.`)
-    }
-
-    if (typeof entry.date !== 'string' || !isValidDateKey(entry.date)) {
-      throw new Error(`${entryLabel} needs a date in YYYY-MM-DD format.`)
-    }
-
-    const importedEntry: TrainingEntry = {
-      id: entry.id,
-      date: entry.date,
-    }
-
-    if (entry.notes !== undefined) {
-      if (typeof entry.notes !== 'string') {
-        throw new Error(`${entryLabel} notes must be text.`)
-      }
-
-      if (entry.notes.trim()) {
-        importedEntry.notes = entry.notes.trim()
-      }
-    }
-
-    if (entry.running !== undefined) {
-      if (!isRecord(entry.running)) {
-        throw new Error(`${entryLabel} running data must be an object.`)
-      }
-
-      if (
-        typeof entry.running.distanceKm !== 'number' ||
-        !Number.isFinite(entry.running.distanceKm) ||
-        entry.running.distanceKm <= 0
-      ) {
-        throw new Error(`${entryLabel} running distance must be a positive number.`)
-      }
-
-      if (
-        entry.running.time !== undefined &&
-        (typeof entry.running.time !== 'string' ||
-          parseDurationSeconds(entry.running.time) === null)
-      ) {
-        throw new Error(`${entryLabel} running time must use mm:ss or h:mm:ss.`)
-      }
-
-      importedEntry.running = {
-        distanceKm: entry.running.distanceKm,
-        ...(entry.running.time ? { time: entry.running.time } : {}),
-      }
-    }
-
-    if (entry.exercises !== undefined) {
-      if (!isRecord(entry.exercises)) {
-        throw new Error(`${entryLabel} exercises must be an object.`)
-      }
-
-      const exercises: Record<string, number> = {}
-
-      Object.entries(entry.exercises).forEach(([exerciseKey, value]) => {
-        if (
-          typeof value !== 'number' ||
-          !Number.isFinite(value) ||
-          value < 0 ||
-          !Number.isInteger(value)
-        ) {
-          throw new Error(
-            `${entryLabel} exercise "${exerciseKey}" must be a whole number.`,
-          )
-        }
-
-        exercises[exerciseKey] = value
-      })
-
-      if (Object.keys(exercises).length > 0) {
-        importedEntry.exercises = exercises
-      }
-    }
-
-    if (!importedEntry.running && !importedEntry.exercises && !importedEntry.notes) {
-      throw new Error(`${entryLabel} needs running data, exercise counts, or notes.`)
-    }
-
-    return importedEntry
-  })
-}
-
-const normalizeEntry = (entry: TrainingEntry): TrainingEntry => {
-  const exercises = getEntryExercises(entry)
-  const normalizedEntry: TrainingEntry = {
-    id: entry.id,
-    date: entry.date,
-  }
-
-  if (entry.running) {
-    normalizedEntry.running = { ...entry.running }
-  }
-
-  if (Object.keys(exercises).length > 0) {
-    normalizedEntry.exercises = exercises
-  }
-
-  if (entry.notes?.trim()) {
-    normalizedEntry.notes = entry.notes.trim()
-  }
-
-  return normalizedEntry
-}
-
-const summarizeEntries = (sourceEntries: TrainingEntry[]) => {
-  const entriesByDate = new Map<string, TrainingEntry>()
-
-  sourceEntries.map(normalizeEntry).forEach((entry) => {
-    const current = entriesByDate.get(entry.date)
-
-    if (!current) {
-      entriesByDate.set(entry.date, normalizeEntry(entry))
-      return
-    }
-
-    if (entry.running) {
-      if (current.running) {
-        const currentSeconds = current.running.time
-          ? parseDurationSeconds(current.running.time)
-          : null
-        const entrySeconds = entry.running.time
-          ? parseDurationSeconds(entry.running.time)
-          : null
-        const summarizedTime =
-          currentSeconds !== null && entrySeconds !== null
-            ? formatDurationSeconds(currentSeconds + entrySeconds)
-            : (current.running.time ?? entry.running.time)
-
-        current.running = {
-          distanceKm: sumDistance(
-            current.running.distanceKm,
-            entry.running.distanceKm,
-          ),
-          ...(summarizedTime ? { time: summarizedTime } : {}),
-        }
-      } else {
-        current.running = { ...entry.running }
-      }
-    }
-
-    Object.entries(getEntryExercises(entry)).forEach(([exerciseKey, value]) => {
-      current.exercises = {
-        ...(current.exercises ?? {}),
-        [exerciseKey]: (current.exercises?.[exerciseKey] ?? 0) + value,
-      }
-    })
-
-    if (entry.notes) {
-      current.notes = current.notes
-        ? `${current.notes}\n${entry.notes}`
-        : entry.notes
-    }
-  })
-
-  return Array.from(entriesByDate.values())
-}
-
-const parseEntryDate = (date: string) => new Date(`${date}T00:00:00`)
 
 const formatWeekday = (date: string) =>
   new Intl.DateTimeFormat(undefined, { weekday: 'short' }).format(
@@ -569,11 +163,6 @@ const emptyTotals = (): PeriodTotals => ({
   exercises: emptyExerciseTotals(),
 })
 
-const getExerciseValue = (
-  source: { exercises?: Record<string, number> },
-  exerciseKey: string,
-) => source.exercises?.[exerciseKey] ?? 0
-
 const getMetricValue = (stat: DailyStat, metric: ChartMetric) =>
   metric.type === 'distance' ? stat.distance : getExerciseValue(stat, metric.key)
 
@@ -593,18 +182,6 @@ const buildLinePath = (
       return commands
     }, [])
     .join(' ')
-
-const getWeekStart = (date: Date) => {
-  const weekStart = new Date(date)
-  const day = weekStart.getDay()
-  const daysSinceMonday = day === 0 ? 6 : day - 1
-  weekStart.setDate(weekStart.getDate() - daysSinceMonday)
-  weekStart.setHours(0, 0, 0, 0)
-  return weekStart
-}
-
-const getMonthStart = (date: Date) =>
-  new Date(date.getFullYear(), date.getMonth(), 1)
 
 const getMonthLabel = (date: Date) =>
   new Intl.DateTimeFormat(undefined, {
@@ -852,8 +429,13 @@ function App() {
           throw new Error('Unable to load entries.')
         }
 
-        const storedEntries = (await response.json()) as TrainingEntry[]
-        setEntries(summarizeEntries(storedEntries))
+        const validatedEntries = validateImportedEntries(await response.json())
+
+        if (typeof validatedEntries === 'string') {
+          throw new Error(validatedEntries)
+        }
+
+        setEntries(summarizeEntries(validatedEntries))
         setLoadError('')
       } catch {
         setLoadError('Could not load data/training-log.json.')
