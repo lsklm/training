@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import './App.css'
 
@@ -311,6 +311,17 @@ const getPreferredTheme = (): Theme => {
     : 'light'
 }
 
+const getFocusableElements = (container: HTMLElement) =>
+  Array.from(
+    container.querySelectorAll<HTMLElement>(
+      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    ),
+  ).filter(
+    (element) =>
+      !element.hasAttribute('disabled') &&
+      element.getAttribute('aria-hidden') !== 'true',
+  )
+
 function App() {
   const [entries, setEntries] = useState<TrainingEntry[]>([])
   const [theme, setTheme] = useState<Theme>(getPreferredTheme)
@@ -321,6 +332,7 @@ function App() {
   const [editForm, setEditForm] = useState<TrainingForm>(defaultForm)
   const [editError, setEditError] = useState('')
   const [deleteEntryId, setDeleteEntryId] = useState<string | null>(null)
+  const [deletedEntry, setDeletedEntry] = useState<TrainingEntry | null>(null)
   const [selectedStatDate, setSelectedStatDate] = useState<string | null>(null)
   const [chartRange, setChartRange] = useState<ChartRange>(30)
   const [chartAggregation, setChartAggregation] =
@@ -333,6 +345,12 @@ function App() {
       pullUps: true,
     },
   )
+  const editModalRef = useRef<HTMLElement | null>(null)
+  const editDateInputRef = useRef<HTMLInputElement | null>(null)
+  const deleteModalRef = useRef<HTMLElement | null>(null)
+  const deleteCancelButtonRef = useRef<HTMLButtonElement | null>(null)
+  const modalOpenerRef = useRef<HTMLElement | null>(null)
+  const undoTimeoutRef = useRef<number | null>(null)
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -360,11 +378,19 @@ function App() {
   }, [])
 
   useEffect(() => {
-    if (!deleteEntryId && !editingId) {
+    const activeModal = editingId ? editModalRef.current : deleteModalRef.current
+
+    if (!activeModal) {
       return undefined
     }
 
-    const closeOnEscape = (event: KeyboardEvent) => {
+    if (editingId) {
+      editDateInputRef.current?.focus()
+    } else {
+      deleteCancelButtonRef.current?.focus()
+    }
+
+    const handleModalKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         if (deleteEntryId) {
           setDeleteEntryId(null)
@@ -372,12 +398,55 @@ function App() {
           setEditingId(null)
           setEditError('')
         }
+        return
+      }
+
+      if (event.key !== 'Tab') {
+        return
+      }
+
+      const focusableElements = getFocusableElements(activeModal)
+      const firstElement = focusableElements[0]
+      const lastElement = focusableElements.at(-1)
+
+      if (!firstElement || !lastElement) {
+        event.preventDefault()
+        activeModal.focus()
+        return
+      }
+
+      if (event.shiftKey && document.activeElement === firstElement) {
+        event.preventDefault()
+        lastElement.focus()
+      }
+
+      if (!event.shiftKey && document.activeElement === lastElement) {
+        event.preventDefault()
+        firstElement.focus()
       }
     }
 
-    window.addEventListener('keydown', closeOnEscape)
-    return () => window.removeEventListener('keydown', closeOnEscape)
+    window.addEventListener('keydown', handleModalKeyDown)
+    return () => window.removeEventListener('keydown', handleModalKeyDown)
   }, [deleteEntryId, editingId])
+
+  useEffect(() => {
+    if (deleteEntryId || editingId) {
+      return
+    }
+
+    modalOpenerRef.current?.focus()
+    modalOpenerRef.current = null
+  }, [deleteEntryId, editingId])
+
+  useEffect(
+    () => () => {
+      if (undoTimeoutRef.current !== null) {
+        window.clearTimeout(undoTimeoutRef.current)
+      }
+    },
+    [],
+  )
 
   const sortedEntries = useMemo(
     () =>
@@ -501,6 +570,12 @@ function App() {
   const selectedStat =
     chartDayTargets.find((stat) => stat.date === selectedStatDate) ?? null
 
+  const hasChartData = chartStats.some((stat) =>
+    chartMetrics.some(
+      (metric) => visibleMetrics[metric.key] && stat[metric.key] > 0,
+    ),
+  )
+
   const chartScales = useMemo(() => {
     const distanceMaxValue = Math.max(
       ...chartStats.map((stat) => stat.distance),
@@ -571,6 +646,22 @@ function App() {
       return { ...current, [metricKey]: !current[metricKey] }
     })
     setSelectedStatDate(null)
+  }
+
+  const clearUndoTimeout = () => {
+    if (undoTimeoutRef.current !== null) {
+      window.clearTimeout(undoTimeoutRef.current)
+      undoTimeoutRef.current = null
+    }
+  }
+
+  const showDeleteUndo = (entry: TrainingEntry) => {
+    clearUndoTimeout()
+    setDeletedEntry(entry)
+    undoTimeoutRef.current = window.setTimeout(() => {
+      setDeletedEntry(null)
+      undoTimeoutRef.current = null
+    }, 7000)
   }
 
   const buildEntry = (
@@ -647,9 +738,15 @@ function App() {
   }
 
   const startEdit = (entry: TrainingEntry) => {
+    modalOpenerRef.current = document.activeElement as HTMLElement | null
     setEditingId(entry.id)
     setEditForm(entryToForm(entry))
     setEditError('')
+  }
+
+  const startDelete = (id: string) => {
+    modalOpenerRef.current = document.activeElement as HTMLElement | null
+    setDeleteEntryId(id)
   }
 
   const updateEditForm = (field: keyof TrainingForm, value: string) => {
@@ -680,11 +777,27 @@ function App() {
   }
 
   const confirmDeleteEntry = (id: string) => {
+    const deletedEntryToRestore = entries.find((entry) => entry.id === id)
+
     void saveEntries(entries.filter((entry) => entry.id !== id))
     if (editingId === id) {
       cancelEdit()
     }
     setDeleteEntryId(null)
+
+    if (deletedEntryToRestore) {
+      showDeleteUndo(deletedEntryToRestore)
+    }
+  }
+
+  const undoDelete = () => {
+    if (!deletedEntry) {
+      return
+    }
+
+    clearUndoTimeout()
+    void saveEntries([deletedEntry, ...entries])
+    setDeletedEntry(null)
   }
 
   const entryToDelete = deleteEntryId
@@ -920,7 +1033,7 @@ function App() {
             <line x1="50" y1="40" x2="50" y2="176" />
             <line x1="750" y1="40" x2="750" y2="176" />
             <line x1="50" y1="176" x2="750" y2="176" />
-            <line x1="50" y1="108" x2="750" y2="108" />
+            {hasChartData && <line x1="50" y1="108" x2="750" y2="108" />}
             <line x1="50" y1="40" x2="750" y2="40" />
 
             {chartScales.distance.map((value, index) => (
@@ -934,16 +1047,17 @@ function App() {
               </text>
             ))}
 
-            {chartScales.reps.map((value, index) => (
-              <text
-                className="axis-label reps-label"
-                key={`reps-${index}`}
-                x="758"
-                y={44 + index * 68}
-              >
-                {Math.round(value).toLocaleString()}
-              </text>
-            ))}
+            {hasChartData &&
+              chartScales.reps.map((value, index) => (
+                <text
+                  className="axis-label reps-label"
+                  key={`reps-${index}`}
+                  x="758"
+                  y={44 + index * 68}
+                >
+                  {Math.round(value).toLocaleString()}
+                </text>
+              ))}
 
             {chartSeries.map((series) => (
               <g className={series.className} key={series.key}>
@@ -1001,6 +1115,17 @@ function App() {
               </Fragment>
             ))}
           </svg>
+
+          {!hasChartData && (
+            <div className="chart-empty-state">
+              <h3>No chart data yet</h3>
+              <p>
+                Add an entry above to save it in data/training-log.json. Saved
+                distance and exercise counts will appear here for the selected
+                range.
+              </p>
+            </div>
+          )}
 
           <dl className="stats-legend">
             {chartMetrics.map((metric) => {
@@ -1149,7 +1274,7 @@ function App() {
                             className="icon-button"
                             aria-label="Delete entry"
                             title="Delete"
-                            onClick={() => setDeleteEntryId(entry.id)}
+                            onClick={() => startDelete(entry.id)}
                           >
                             <svg
                               viewBox="0 0 24 24"
@@ -1173,7 +1298,10 @@ function App() {
             </table>
           </div>
         ) : (
-          <p className="empty-state">No entries yet.</p>
+          <p className="empty-state">
+            No saved entries yet. Add an entry above and it will be saved in
+            data/training-log.json, then shown in this log table.
+          </p>
         )}
       </section>
 
@@ -1188,6 +1316,8 @@ function App() {
             aria-modal="true"
             className="modal edit-modal"
             role="dialog"
+            ref={editModalRef}
+            tabIndex={-1}
             onMouseDown={(event) => event.stopPropagation()}
           >
             <h2 id="edit-title">Edit Entry</h2>
@@ -1198,6 +1328,7 @@ function App() {
               <label>
                 <span>Date</span>
                 <input
+                  ref={editDateInputRef}
                   type="date"
                   value={editForm.date}
                   onChange={(event) =>
@@ -1300,6 +1431,8 @@ function App() {
             aria-modal="true"
             className="modal"
             role="dialog"
+            ref={deleteModalRef}
+            tabIndex={-1}
             onMouseDown={(event) => event.stopPropagation()}
           >
             <div>
@@ -1314,7 +1447,11 @@ function App() {
             </div>
 
             <div className="modal-actions">
-              <button type="button" onClick={() => setDeleteEntryId(null)}>
+              <button
+                type="button"
+                ref={deleteCancelButtonRef}
+                onClick={() => setDeleteEntryId(null)}
+              >
                 Cancel
               </button>
               <button
@@ -1326,6 +1463,19 @@ function App() {
               </button>
             </div>
           </section>
+        </div>
+      )}
+
+      {deletedEntry && (
+        <div className="undo-toast" role="status" aria-live="polite">
+          <span>
+            Deleted entry for{' '}
+            <time dateTime={deletedEntry.date}>{formatDate(deletedEntry.date)}</time>
+            .
+          </span>
+          <button type="button" onClick={undoDelete}>
+            Undo
+          </button>
         </div>
       )}
     </main>

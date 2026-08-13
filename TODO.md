@@ -13,13 +13,6 @@
 - Add optional notes per day.
 - Add support for more exercise types without changing the table manually.
 
-## UX
-
-- Improve keyboard focus management in edit and delete modals.
-- Focus the first field when opening the edit modal.
-- Add undo after delete.
-- Add empty states for chart and table that explain where saved data appears.
-
 ## Technical
 
 - Move API/data validation into shared helpers.
