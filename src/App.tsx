@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
+import type { ChangeEvent, FormEvent } from 'react'
 import './App.css'
 
 type TrainingEntry = {
@@ -9,25 +9,35 @@ type TrainingEntry = {
     distanceKm: number
     time: string
   }
-  pushUps?: number
-  pullUps?: number
-  crunches?: number
+  exercises?: Record<string, number>
 }
 
 type TrainingForm = {
   date: string
   runningDistance: string
   runningTime: string
-  pushUps: string
-  pullUps: string
-  crunches: string
+  exercises: Record<string, string>
 }
 
-type StatKey = 'distance' | 'pushUps' | 'crunches' | 'pullUps'
+type ExerciseType = {
+  key: string
+  label: string
+  className: string
+}
 
-type DailyStat = Record<StatKey, number> & {
+type ChartMetric = {
+  key: string
+  label: string
+  unit: string
+  className: string
+  type: 'distance' | 'exercise'
+}
+
+type DailyStat = {
   date: string
+  distance: number
   runTimeSeconds: number
+  exercises: Record<string, number>
 }
 
 type ChartStat = DailyStat & {
@@ -35,13 +45,19 @@ type ChartStat = DailyStat & {
   tooltipTitle: string
 }
 
-type PeriodTotals = Record<StatKey, number> & {
+type PeriodTotals = {
+  distance: number
   runTimeSeconds: number
+  exercises: Record<string, number>
 }
 
 type Theme = 'light' | 'dark'
 type ChartRange = 7 | 30 | 90
 type ChartAggregation = 'day' | 'week' | 'month'
+type SaveStatus = {
+  type: 'saving' | 'saved' | 'error'
+  message: string
+} | null
 
 const entriesApiPath = '/api/entries'
 const themeStorageKey = 'training-log:theme'
@@ -52,16 +68,27 @@ const chartAggregations: Array<{ label: string; value: ChartAggregation }> = [
   { label: 'Month', value: 'month' },
 ]
 
-const chartMetrics: Array<{
-  key: StatKey
-  label: string
-  unit: string
-  className: string
-}> = [
-  { key: 'distance', label: 'Distance', unit: 'km', className: 'distance' },
-  { key: 'pushUps', label: 'Push-ups', unit: '', className: 'pushups' },
-  { key: 'crunches', label: 'Crunches', unit: '', className: 'crunches' },
-  { key: 'pullUps', label: 'Pull-ups', unit: '', className: 'pullups' },
+const exerciseTypes: ExerciseType[] = [
+  { key: 'pushUps', label: 'Push-ups', className: 'pushups' },
+  { key: 'crunches', label: 'Crunches', className: 'crunches' },
+  { key: 'pullUps', label: 'Pull-ups', className: 'pullups' },
+]
+
+const chartMetrics: ChartMetric[] = [
+  {
+    key: 'distance',
+    label: 'Distance',
+    unit: 'km',
+    className: 'distance',
+    type: 'distance',
+  },
+  ...exerciseTypes.map((exercise) => ({
+    key: exercise.key,
+    label: exercise.label,
+    unit: '',
+    className: exercise.className,
+    type: 'exercise' as const,
+  })),
 ]
 
 const today = () => {
@@ -79,9 +106,9 @@ const defaultForm = (): TrainingForm => ({
   date: today(),
   runningDistance: '',
   runningTime: '',
-  pushUps: '',
-  pullUps: '',
-  crunches: '',
+  exercises: Object.fromEntries(
+    exerciseTypes.map((exercise) => [exercise.key, '']),
+  ),
 })
 
 const parseDurationSeconds = (time: string) => {
@@ -126,14 +153,133 @@ const formatPace = (distanceKm: number, time: string) => {
 const sumDistance = (currentDistance: number, nextDistance: number) =>
   Math.round((currentDistance + nextDistance) * 100) / 100
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+const getEntryExercises = (entry: TrainingEntry) => {
+  return { ...(entry.exercises ?? {}) }
+}
+
+const isValidDateKey = (date: string) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    return false
+  }
+
+  return dateKeyFromDate(parseEntryDate(date)) === date
+}
+
+const validateImportedEntries = (value: unknown): TrainingEntry[] | string => {
+  if (!Array.isArray(value)) {
+    return 'Import file must contain a JSON array of entries.'
+  }
+
+  return value.map((entry, index) => {
+    const entryLabel = `Entry ${index + 1}`
+
+    if (!isRecord(entry)) {
+      throw new Error(`${entryLabel} must be an object.`)
+    }
+
+    if (typeof entry.id !== 'string' || entry.id.trim() === '') {
+      throw new Error(`${entryLabel} needs a non-empty id.`)
+    }
+
+    if (typeof entry.date !== 'string' || !isValidDateKey(entry.date)) {
+      throw new Error(`${entryLabel} needs a date in YYYY-MM-DD format.`)
+    }
+
+    const importedEntry: TrainingEntry = {
+      id: entry.id,
+      date: entry.date,
+    }
+
+    if (entry.running !== undefined) {
+      if (!isRecord(entry.running)) {
+        throw new Error(`${entryLabel} running data must be an object.`)
+      }
+
+      if (
+        typeof entry.running.distanceKm !== 'number' ||
+        !Number.isFinite(entry.running.distanceKm) ||
+        entry.running.distanceKm <= 0
+      ) {
+        throw new Error(`${entryLabel} running distance must be a positive number.`)
+      }
+
+      if (
+        typeof entry.running.time !== 'string' ||
+        parseDurationSeconds(entry.running.time) === null
+      ) {
+        throw new Error(`${entryLabel} running time must use mm:ss or h:mm:ss.`)
+      }
+
+      importedEntry.running = {
+        distanceKm: entry.running.distanceKm,
+        time: entry.running.time,
+      }
+    }
+
+    if (entry.exercises !== undefined) {
+      if (!isRecord(entry.exercises)) {
+        throw new Error(`${entryLabel} exercises must be an object.`)
+      }
+
+      const exercises: Record<string, number> = {}
+
+      Object.entries(entry.exercises).forEach(([exerciseKey, value]) => {
+        if (
+          typeof value !== 'number' ||
+          !Number.isFinite(value) ||
+          value < 0 ||
+          !Number.isInteger(value)
+        ) {
+          throw new Error(
+            `${entryLabel} exercise "${exerciseKey}" must be a whole number.`,
+          )
+        }
+
+        exercises[exerciseKey] = value
+      })
+
+      if (Object.keys(exercises).length > 0) {
+        importedEntry.exercises = exercises
+      }
+    }
+
+    if (!importedEntry.running && !importedEntry.exercises) {
+      throw new Error(`${entryLabel} needs running data or exercise counts.`)
+    }
+
+    return importedEntry
+  })
+}
+
+const normalizeEntry = (entry: TrainingEntry): TrainingEntry => {
+  const exercises = getEntryExercises(entry)
+  const normalizedEntry: TrainingEntry = {
+    id: entry.id,
+    date: entry.date,
+  }
+
+  if (entry.running) {
+    normalizedEntry.running = { ...entry.running }
+  }
+
+  if (Object.keys(exercises).length > 0) {
+    normalizedEntry.exercises = exercises
+  }
+
+  return normalizedEntry
+}
+
 const summarizeEntries = (sourceEntries: TrainingEntry[]) => {
   const entriesByDate = new Map<string, TrainingEntry>()
 
-  sourceEntries.forEach((entry) => {
+  sourceEntries.map(normalizeEntry).forEach((entry) => {
     const current = entriesByDate.get(entry.date)
 
     if (!current) {
-      entriesByDate.set(entry.date, { ...entry })
+      entriesByDate.set(entry.date, normalizeEntry(entry))
       return
     }
 
@@ -157,17 +303,12 @@ const summarizeEntries = (sourceEntries: TrainingEntry[]) => {
       }
     }
 
-    if (entry.pushUps !== undefined) {
-      current.pushUps = (current.pushUps ?? 0) + entry.pushUps
-    }
-
-    if (entry.pullUps !== undefined) {
-      current.pullUps = (current.pullUps ?? 0) + entry.pullUps
-    }
-
-    if (entry.crunches !== undefined) {
-      current.crunches = (current.crunches ?? 0) + entry.crunches
-    }
+    Object.entries(getEntryExercises(entry)).forEach(([exerciseKey, value]) => {
+      current.exercises = {
+        ...(current.exercises ?? {}),
+        [exerciseKey]: (current.exercises?.[exerciseKey] ?? 0) + value,
+      }
+    })
   })
 
   return Array.from(entriesByDate.values())
@@ -187,6 +328,8 @@ const formatDate = (date: string) => {
   return `${day}.${month}.${parsedDate.getFullYear()}`
 }
 
+const formatBackupDate = () => today().replaceAll('-', '')
+
 const formatStatValue = (value: number, unit: string) =>
   `${value.toLocaleString(undefined, { maximumFractionDigits: 2 })}${unit ? ` ${unit}` : ''}`
 
@@ -195,13 +338,22 @@ const formatChartBarValue = (value: number, unit: string) =>
     ? value.toLocaleString(undefined, { maximumFractionDigits: 1 })
     : Math.round(value).toLocaleString()
 
+const emptyExerciseTotals = () =>
+  Object.fromEntries(exerciseTypes.map((exercise) => [exercise.key, 0]))
+
 const emptyTotals = (): PeriodTotals => ({
   distance: 0,
   runTimeSeconds: 0,
-  pushUps: 0,
-  crunches: 0,
-  pullUps: 0,
+  exercises: emptyExerciseTotals(),
 })
+
+const getExerciseValue = (
+  source: { exercises?: Record<string, number> },
+  exerciseKey: string,
+) => source.exercises?.[exerciseKey] ?? 0
+
+const getMetricValue = (stat: DailyStat, metric: ChartMetric) =>
+  metric.type === 'distance' ? stat.distance : getExerciseValue(stat, metric.key)
 
 const getWeekStart = (date: Date) => {
   const weekStart = new Date(date)
@@ -231,17 +383,16 @@ const emptyChartStat = (
   tooltipTitle,
   distance: 0,
   runTimeSeconds: 0,
-  pushUps: 0,
-  crunches: 0,
-  pullUps: 0,
+  exercises: emptyExerciseTotals(),
 })
 
 const addStatValues = (target: ChartStat, source: DailyStat) => {
   target.distance = sumDistance(target.distance, source.distance)
   target.runTimeSeconds += source.runTimeSeconds
-  target.pushUps += source.pushUps
-  target.crunches += source.crunches
-  target.pullUps += source.pullUps
+  exerciseTypes.forEach((exercise) => {
+    target.exercises[exercise.key] =
+      getExerciseValue(target, exercise.key) + getExerciseValue(source, exercise.key)
+  })
 }
 
 const aggregateChartStats = (
@@ -292,9 +443,11 @@ const getTotalsSince = (sourceEntries: TrainingEntry[], startDate: Date) =>
     totals.runTimeSeconds += entry.running
       ? (parseDurationSeconds(entry.running.time) ?? 0)
       : 0
-    totals.pushUps += entry.pushUps ?? 0
-    totals.crunches += entry.crunches ?? 0
-    totals.pullUps += entry.pullUps ?? 0
+    exerciseTypes.forEach((exercise) => {
+      totals.exercises[exercise.key] =
+        getExerciseValue(totals, exercise.key) +
+        getExerciseValue(entry, exercise.key)
+    })
 
     return totals
   }, emptyTotals())
@@ -328,6 +481,7 @@ function App() {
   const [form, setForm] = useState<TrainingForm>(defaultForm)
   const [error, setError] = useState('')
   const [loadError, setLoadError] = useState('')
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>(null)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editForm, setEditForm] = useState<TrainingForm>(defaultForm)
   const [editError, setEditError] = useState('')
@@ -337,13 +491,8 @@ function App() {
   const [chartRange, setChartRange] = useState<ChartRange>(30)
   const [chartAggregation, setChartAggregation] =
     useState<ChartAggregation>('day')
-  const [visibleMetrics, setVisibleMetrics] = useState<Record<StatKey, boolean>>(
-    {
-      distance: true,
-      pushUps: true,
-      crunches: true,
-      pullUps: true,
-    },
+  const [visibleMetrics, setVisibleMetrics] = useState<Record<string, boolean>>(
+    Object.fromEntries(chartMetrics.map((metric) => [metric.key, true])),
   )
   const editModalRef = useRef<HTMLElement | null>(null)
   const editDateInputRef = useRef<HTMLInputElement | null>(null)
@@ -351,6 +500,8 @@ function App() {
   const deleteCancelButtonRef = useRef<HTMLButtonElement | null>(null)
   const modalOpenerRef = useRef<HTMLElement | null>(null)
   const undoTimeoutRef = useRef<number | null>(null)
+  const saveStatusTimeoutRef = useRef<number | null>(null)
+  const importInputRef = useRef<HTMLInputElement | null>(null)
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -444,6 +595,10 @@ function App() {
       if (undoTimeoutRef.current !== null) {
         window.clearTimeout(undoTimeoutRef.current)
       }
+
+      if (saveStatusTimeoutRef.current !== null) {
+        window.clearTimeout(saveStatusTimeoutRef.current)
+      }
     },
     [],
   )
@@ -473,9 +628,12 @@ function App() {
         runTimeSeconds: entry?.running
           ? (parseDurationSeconds(entry.running.time) ?? 0)
           : 0,
-        pushUps: entry?.pushUps ?? 0,
-        crunches: entry?.crunches ?? 0,
-        pullUps: entry?.pullUps ?? 0,
+        exercises: Object.fromEntries(
+          exerciseTypes.map((exercise) => [
+            exercise.key,
+            entry ? getExerciseValue(entry, exercise.key) : 0,
+          ]),
+        ),
       }
     })
   }, [chartRange, entries])
@@ -492,11 +650,9 @@ function App() {
         1,
       )
       const repsMaxValue = Math.max(
-        ...chartStats.flatMap((stat) => [
-          stat.pushUps,
-          stat.crunches,
-          stat.pullUps,
-        ]),
+        ...chartStats.flatMap((stat) =>
+          exerciseTypes.map((exercise) => getExerciseValue(stat, exercise.key)),
+        ),
         1,
       )
 
@@ -507,7 +663,7 @@ function App() {
       return visibleChartMetrics.map((metric) => {
         const maxValue = metric.key === 'distance' ? distanceMaxValue : repsMaxValue
         const total = chartStats.reduce(
-          (sum, stat) => sum + stat[metric.key],
+          (sum, stat) => sum + getMetricValue(stat, metric),
           0,
         )
         const bars = chartStats.map((stat, index) => {
@@ -517,14 +673,15 @@ function App() {
             50 +
             index * groupWidth +
             visibleChartMetrics.indexOf(metric) * (barWidth + 1)
-          const height = (stat[metric.key] / maxValue) * 136
+          const value = getMetricValue(stat, metric)
+          const height = (value / maxValue) * 136
 
           return {
             x,
             y: 176 - height,
             width: barWidth,
             height,
-            value: stat[metric.key],
+            value,
             date: stat.date,
             tooltipTitle: stat.tooltipTitle,
           }
@@ -572,7 +729,7 @@ function App() {
 
   const hasChartData = chartStats.some((stat) =>
     chartMetrics.some(
-      (metric) => visibleMetrics[metric.key] && stat[metric.key] > 0,
+      (metric) => visibleMetrics[metric.key] && getMetricValue(stat, metric) > 0,
     ),
   )
 
@@ -582,11 +739,11 @@ function App() {
       1,
     )
     const visibleRepKeys = chartMetrics
-      .filter((metric) => metric.key !== 'distance' && visibleMetrics[metric.key])
+      .filter((metric) => metric.type === 'exercise' && visibleMetrics[metric.key])
       .map((metric) => metric.key)
     const repsMaxValue = Math.max(
       ...chartStats.flatMap((stat) =>
-        visibleRepKeys.map((metricKey) => stat[metricKey]),
+        visibleRepKeys.map((metricKey) => getExerciseValue(stat, metricKey)),
       ),
       1,
     )
@@ -612,6 +769,15 @@ function App() {
   const saveEntries = async (nextEntries: TrainingEntry[]) => {
     const summarizedEntries = summarizeEntries(nextEntries)
     setEntries(summarizedEntries)
+    setSaveStatus({
+      type: 'saving',
+      message: 'Saving data/training-log.json...',
+    })
+
+    if (saveStatusTimeoutRef.current !== null) {
+      window.clearTimeout(saveStatusTimeoutRef.current)
+      saveStatusTimeoutRef.current = null
+    }
 
     try {
       const response = await fetch(entriesApiPath, {
@@ -624,9 +790,20 @@ function App() {
         throw new Error('Unable to save entries.')
       }
 
-      setLoadError('')
+      setSaveStatus({
+        type: 'saved',
+        message: 'Saved to data/training-log.json.',
+      })
+      saveStatusTimeoutRef.current = window.setTimeout(() => {
+        setSaveStatus(null)
+        saveStatusTimeoutRef.current = null
+      }, 3500)
     } catch {
-      setLoadError('Could not save data/training-log.json.')
+      setSaveStatus({
+        type: 'error',
+        message:
+          'Could not save data/training-log.json. The visible entries may not be written to disk.',
+      })
     }
   }
 
@@ -635,7 +812,15 @@ function App() {
     setError('')
   }
 
-  const toggleMetric = (metricKey: StatKey) => {
+  const updateFormExercise = (exerciseKey: string, value: string) => {
+    setForm((current) => ({
+      ...current,
+      exercises: { ...current.exercises, [exerciseKey]: value },
+    }))
+    setError('')
+  }
+
+  const toggleMetric = (metricKey: string) => {
     setVisibleMetrics((current) => {
       const visibleCount = Object.values(current).filter(Boolean).length
 
@@ -670,11 +855,12 @@ function App() {
   ): TrainingEntry | string => {
     const hasRun =
       entryForm.runningDistance !== '' || entryForm.runningTime !== ''
-    const hasPushUps = entryForm.pushUps !== ''
-    const hasPullUps = entryForm.pullUps !== ''
-    const hasCrunches = entryForm.crunches !== ''
+    const exerciseEntries = Object.entries(entryForm.exercises).filter(
+      ([, value]) => value !== '',
+    )
+    const hasExercises = exerciseEntries.length > 0
 
-    if (!hasRun && !hasPushUps && !hasPullUps && !hasCrunches) {
+    if (!hasRun && !hasExercises) {
       return 'Add at least one exercise value.'
     }
 
@@ -698,16 +884,10 @@ function App() {
       }
     }
 
-    if (hasPushUps) {
-      entry.pushUps = Number(entryForm.pushUps)
-    }
-
-    if (hasPullUps) {
-      entry.pullUps = Number(entryForm.pullUps)
-    }
-
-    if (hasCrunches) {
-      entry.crunches = Number(entryForm.crunches)
+    if (hasExercises) {
+      entry.exercises = Object.fromEntries(
+        exerciseEntries.map(([exerciseKey, value]) => [exerciseKey, Number(value)]),
+      )
     }
 
     return entry
@@ -717,9 +897,12 @@ function App() {
     date: entry.date,
     runningDistance: entry.running?.distanceKm.toString() ?? '',
     runningTime: entry.running?.time ?? '',
-    pushUps: entry.pushUps?.toString() ?? '',
-    pullUps: entry.pullUps?.toString() ?? '',
-    crunches: entry.crunches?.toString() ?? '',
+    exercises: Object.fromEntries(
+      exerciseTypes.map((exercise) => [
+        exercise.key,
+        getExerciseValue(entry, exercise.key)?.toString() || '',
+      ]),
+    ),
   })
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -751,6 +934,14 @@ function App() {
 
   const updateEditForm = (field: keyof TrainingForm, value: string) => {
     setEditForm((current) => ({ ...current, [field]: value }))
+    setEditError('')
+  }
+
+  const updateEditFormExercise = (exerciseKey: string, value: string) => {
+    setEditForm((current) => ({
+      ...current,
+      exercises: { ...current.exercises, [exerciseKey]: value },
+    }))
     setEditError('')
   }
 
@@ -800,6 +991,51 @@ function App() {
     setDeletedEntry(null)
   }
 
+  const exportEntries = () => {
+    const backup = new Blob([`${JSON.stringify(entries, null, 2)}\n`], {
+      type: 'application/json',
+    })
+    const backupUrl = URL.createObjectURL(backup)
+    const downloadLink = document.createElement('a')
+
+    downloadLink.href = backupUrl
+    downloadLink.download = `training-log-backup-${formatBackupDate()}.json`
+    downloadLink.click()
+    URL.revokeObjectURL(backupUrl)
+  }
+
+  const importEntries = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+
+    if (!file) {
+      return
+    }
+
+    try {
+      const importedJson = JSON.parse(await file.text()) as unknown
+      const validatedEntries = validateImportedEntries(importedJson)
+
+      if (typeof validatedEntries === 'string') {
+        setSaveStatus({
+          type: 'error',
+          message: validatedEntries,
+        })
+        return
+      }
+
+      void saveEntries(validatedEntries)
+    } catch (importError) {
+      setSaveStatus({
+        type: 'error',
+        message:
+          importError instanceof Error
+            ? importError.message
+            : 'Could not import this JSON file.',
+      })
+    }
+  }
+
   const entryToDelete = deleteEntryId
     ? entries.find((entry) => entry.id === deleteEntryId)
     : undefined
@@ -816,6 +1052,31 @@ function App() {
           <p>
             {entries.length} saved {entries.length === 1 ? 'entry' : 'entries'}
           </p>
+
+          <button
+            type="button"
+            className="export-button"
+            onClick={exportEntries}
+            disabled={entries.length === 0}
+          >
+            Export JSON
+          </button>
+
+          <button
+            type="button"
+            className="import-button"
+            onClick={() => importInputRef.current?.click()}
+          >
+            Import JSON
+          </button>
+
+          <input
+            ref={importInputRef}
+            className="visually-hidden"
+            type="file"
+            accept="application/json,.json"
+            onChange={importEntries}
+          />
 
           <div className="theme-switch" aria-label="Theme">
             <button
@@ -891,44 +1152,22 @@ function App() {
               />
             </label>
 
-            <label>
-              <span>Push-ups</span>
-              <input
-                type="number"
-                min="0"
-                step="1"
-                inputMode="numeric"
-                placeholder="count"
-                value={form.pushUps}
-                onChange={(event) => updateForm('pushUps', event.target.value)}
-              />
-            </label>
-
-            <label>
-              <span>Crunches</span>
-              <input
-                type="number"
-                min="0"
-                step="1"
-                inputMode="numeric"
-                placeholder="count"
-                value={form.crunches}
-                onChange={(event) => updateForm('crunches', event.target.value)}
-              />
-            </label>
-
-            <label>
-              <span>Pull-ups</span>
-              <input
-                type="number"
-                min="0"
-                step="1"
-                inputMode="numeric"
-                placeholder="count"
-                value={form.pullUps}
-                onChange={(event) => updateForm('pullUps', event.target.value)}
-              />
-            </label>
+            {exerciseTypes.map((exercise) => (
+              <label key={exercise.key}>
+                <span>{exercise.label}</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  inputMode="numeric"
+                  placeholder="count"
+                  value={form.exercises[exercise.key] ?? ''}
+                  onChange={(event) =>
+                    updateFormExercise(exercise.key, event.target.value)
+                  }
+                />
+              </label>
+            ))}
 
             <div className="form-actions">
               <button type="submit">Add entry</button>
@@ -937,6 +1176,14 @@ function App() {
           </div>
         </form>
         {loadError && <p className="file-error" role="alert">{loadError}</p>}
+        {saveStatus && (
+          <p
+            className={`file-status ${saveStatus.type}`}
+            role={saveStatus.type === 'error' ? 'alert' : 'status'}
+          >
+            {saveStatus.message}
+          </p>
+        )}
       </section>
 
       <h2 className="section-title" id="totals-title">Totals</h2>
@@ -957,18 +1204,17 @@ function App() {
                 <dt>Run time</dt>
                 <dd>{formatDurationSeconds(period.totals.runTimeSeconds)}</dd>
               </div>
-              <div>
-                <dt>Push-ups</dt>
-                <dd>{period.totals.pushUps.toLocaleString()}</dd>
-              </div>
-              <div>
-                <dt>Crunches</dt>
-                <dd>{period.totals.crunches.toLocaleString()}</dd>
-              </div>
-              <div>
-                <dt>Pull-ups</dt>
-                <dd>{period.totals.pullUps.toLocaleString()}</dd>
-              </div>
+              {exerciseTypes.map((exercise) => (
+                <div key={exercise.key}>
+                  <dt>{exercise.label}</dt>
+                  <dd>
+                    {getExerciseValue(
+                      period.totals,
+                      exercise.key,
+                    ).toLocaleString()}
+                  </dd>
+                </div>
+              ))}
             </dl>
           </article>
         ))}
@@ -1184,18 +1430,14 @@ function App() {
                       : '-'}
                   </dd>
                 </div>
-                <div>
-                  <dt>Push-ups</dt>
-                  <dd>{selectedStat.pushUps.toLocaleString()}</dd>
-                </div>
-                <div>
-                  <dt>Crunches</dt>
-                  <dd>{selectedStat.crunches.toLocaleString()}</dd>
-                </div>
-                <div>
-                  <dt>Pull-ups</dt>
-                  <dd>{selectedStat.pullUps.toLocaleString()}</dd>
-                </div>
+                {exerciseTypes.map((exercise) => (
+                  <div key={exercise.key}>
+                    <dt>{exercise.label}</dt>
+                    <dd>
+                      {getExerciseValue(selectedStat, exercise.key).toLocaleString()}
+                    </dd>
+                  </div>
+                ))}
               </dl>
             </aside>
           )}
@@ -1211,13 +1453,15 @@ function App() {
                 <tr>
                   <th scope="col">Week day</th>
                   <th scope="col">Date</th>
-                  <th scope="col">Distance</th>
-                  <th scope="col">Run time</th>
-                  <th scope="col">Pace</th>
-                  <th scope="col">Push-ups</th>
-                  <th scope="col">Crunches</th>
-                  <th scope="col">Pull-ups</th>
-                  <th scope="col">Actions</th>
+                  <th className="numeric" scope="col">Distance</th>
+                  <th className="numeric" scope="col">Run time</th>
+                  <th className="numeric" scope="col">Pace</th>
+                  {exerciseTypes.map((exercise) => (
+                    <th className="numeric" key={exercise.key} scope="col">
+                      {exercise.label}
+                    </th>
+                  ))}
+                  <th className="actions-column" scope="col">Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -1242,16 +1486,14 @@ function App() {
                             )
                           : ''}
                       </td>
-                      <td className="numeric">
-                        {entry.pushUps?.toLocaleString() ?? ''}
-                      </td>
-                      <td className="numeric">
-                        {entry.crunches?.toLocaleString() ?? ''}
-                      </td>
-                      <td className="numeric">
-                        {entry.pullUps?.toLocaleString() ?? ''}
-                      </td>
-                      <td>
+                      {exerciseTypes.map((exercise) => (
+                        <td className="numeric" key={exercise.key}>
+                          {getExerciseValue(entry, exercise.key)
+                            ? getExerciseValue(entry, exercise.key).toLocaleString()
+                            : ''}
+                        </td>
+                      ))}
+                      <td className="actions-column">
                         <div className="row-actions">
                           <button
                             type="button"
@@ -1365,47 +1607,21 @@ function App() {
                 />
               </label>
 
-              <label>
-                <span>Push-ups</span>
-                <input
-                  type="number"
-                  min="0"
-                  step="1"
-                  inputMode="numeric"
-                  value={editForm.pushUps}
-                  onChange={(event) =>
-                    updateEditForm('pushUps', event.target.value)
-                  }
-                />
-              </label>
-
-              <label>
-                <span>Crunches</span>
-                <input
-                  type="number"
-                  min="0"
-                  step="1"
-                  inputMode="numeric"
-                  value={editForm.crunches}
-                  onChange={(event) =>
-                    updateEditForm('crunches', event.target.value)
-                  }
-                />
-              </label>
-
-              <label>
-                <span>Pull-ups</span>
-                <input
-                  type="number"
-                  min="0"
-                  step="1"
-                  inputMode="numeric"
-                  value={editForm.pullUps}
-                  onChange={(event) =>
-                    updateEditForm('pullUps', event.target.value)
-                  }
-                />
-              </label>
+              {exerciseTypes.map((exercise) => (
+                <label key={exercise.key}>
+                  <span>{exercise.label}</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="1"
+                    inputMode="numeric"
+                    value={editForm.exercises[exercise.key] ?? ''}
+                    onChange={(event) =>
+                      updateEditFormExercise(exercise.key, event.target.value)
+                    }
+                  />
+                </label>
+              ))}
 
               {editError && <p role="alert">{editError}</p>}
 

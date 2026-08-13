@@ -7,19 +7,20 @@ A small local training log app for tracking running and bodyweight exercises.
 - Add daily entries for:
   - Running distance
   - Running time
-  - Push-ups
-  - Crunches
-  - Pull-ups
+  - Configured bodyweight exercise counts
 - Same-date entries are summarized into one daily row.
 - Running pace is calculated automatically from distance and time.
 - Weekly, monthly, and all-time totals summarize all saved entries.
 - Chart view supports 7, 30, and 90 day ranges.
 - Chart data can be viewed by day, week, or month.
-- Distance, push-ups, crunches, and pull-ups can be shown or hidden in the chart.
+- Distance and configured exercise metrics can be shown or hidden in the chart.
 - Chart tooltips show all metric values for the selected day, week, or month.
 - Edit and delete entries from the log table.
+- Export the current saved entries as a JSON backup.
+- Import a validated JSON backup before replacing saved entries.
 - Data is saved to a local JSON file.
 - Light and dark themes with a manual theme switch.
+- Exercise fields, totals, chart metrics, and log columns are generated from the `exerciseTypes` list in `src/App.tsx`.
 
 ## Data Storage
 
@@ -29,12 +30,40 @@ Entries are stored in:
 data/training-log.json
 ```
 
+Bodyweight exercise counts are saved on each entry under an `exercises` object:
+
+```json
+{
+  "date": "2026-08-12",
+  "exercises": {
+    "pushUps": 70,
+    "crunches": 50
+  }
+}
+```
+
 The Vite dev server exposes a small local API:
 
 - `GET /api/entries` reads the JSON file
 - `PUT /api/entries` writes the JSON file
 
 This means the app is intended to run through the local dev server, not by opening `index.html` directly.
+
+## Backups
+
+Use the `Export JSON` button in the page header to download the current entries as a backup file named like:
+
+```text
+training-log-backup-20260813.json
+```
+
+Use `Import JSON` to select a backup file. The app validates the JSON before replacing existing entries. A valid import must be an array of entries with:
+
+- `id`: non-empty string
+- `date`: `YYYY-MM-DD`
+- optional `running.distanceKm`: positive number
+- optional `running.time`: `mm:ss` or `h:mm:ss`
+- optional `exercises`: object of whole-number counts
 
 ## Development
 

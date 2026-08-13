@@ -61,6 +61,45 @@
   margin-bottom: 6px;
 }
 
+.export-button,
+.import-button {
+  min-height: 32px;
+  border-color: var(--border);
+  background: var(--card-bg);
+  color: var(--text-h);
+  padding: 6px 11px;
+  font-size: 13px;
+}
+
+.export-button:hover,
+.import-button:hover {
+  border-color: var(--accent);
+  background: var(--table-hover);
+  color: var(--accent);
+}
+
+.export-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.export-button:disabled:hover {
+  border-color: var(--border);
+  background: var(--card-bg);
+  color: var(--text-h);
+  transform: none;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
 .theme-switch {
   display: inline-flex;
   gap: 2px;
@@ -110,7 +149,7 @@
 
 .form-grid {
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
   align-items: end;
   gap: 12px;
 }
@@ -209,6 +248,24 @@ button:focus-visible {
   color: var(--danger);
   font-weight: 650;
   margin-top: 14px;
+}
+
+.file-status {
+  margin-top: 14px;
+  font-size: 13px;
+  font-weight: 750;
+}
+
+.file-status.saving {
+  color: var(--muted);
+}
+
+.file-status.saved {
+  color: var(--accent);
+}
+
+.file-status.error {
+  color: var(--danger);
 }
 
 .section-title {
@@ -555,9 +612,9 @@ button:focus-visible {
 
 .entry-table {
   width: 100%;
-  min-width: 930px;
+  min-width: max(930px, 100%);
   border-collapse: collapse;
-  table-layout: fixed;
+  table-layout: auto;
 }
 
 .entry-table th,
@@ -592,7 +649,7 @@ button:focus-visible {
   width: 104px;
 }
 
-.entry-table th:nth-child(9) {
+.entry-table .actions-column {
   width: 92px;
   text-align: center;
 }
@@ -620,12 +677,7 @@ button:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 
-.entry-table th:nth-child(3),
-.entry-table th:nth-child(4),
-.entry-table th:nth-child(5),
-.entry-table th:nth-child(6),
-.entry-table th:nth-child(7),
-.entry-table th:nth-child(8),
+.entry-table th.numeric,
 .entry-table td.numeric {
   text-align: right;
   font-variant-numeric: tabular-nums;
