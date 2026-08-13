@@ -12,7 +12,11 @@ A small local training log app for tracking running and bodyweight exercises.
   - Pull-ups
 - Same-date entries are summarized into one daily row.
 - Running pace is calculated automatically from distance and time.
-- Last 30 days chart shows distance and repetition totals.
+- Weekly, monthly, and all-time totals summarize all saved entries.
+- Chart view supports 7, 30, and 90 day ranges.
+- Chart data can be viewed by day, week, or month.
+- Distance, push-ups, crunches, and pull-ups can be shown or hidden in the chart.
+- Chart tooltips show all metric values for the selected day, week, or month.
 - Edit and delete entries from the log table.
 - Data is saved to a local JSON file.
 - Light and dark themes with a manual theme switch.

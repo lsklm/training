@@ -30,14 +30,27 @@ type DailyStat = Record<StatKey, number> & {
   runTimeSeconds: number
 }
 
+type ChartStat = DailyStat & {
+  label: string
+  tooltipTitle: string
+}
+
 type PeriodTotals = Record<StatKey, number> & {
   runTimeSeconds: number
 }
 
 type Theme = 'light' | 'dark'
+type ChartRange = 7 | 30 | 90
+type ChartAggregation = 'day' | 'week' | 'month'
 
 const entriesApiPath = '/api/entries'
 const themeStorageKey = 'training-log:theme'
+const chartRanges: ChartRange[] = [7, 30, 90]
+const chartAggregations: Array<{ label: string; value: ChartAggregation }> = [
+  { label: 'Day', value: 'day' },
+  { label: 'Week', value: 'week' },
+  { label: 'Month', value: 'month' },
+]
 
 const chartMetrics: Array<{
   key: StatKey
@@ -177,6 +190,11 @@ const formatDate = (date: string) => {
 const formatStatValue = (value: number, unit: string) =>
   `${value.toLocaleString(undefined, { maximumFractionDigits: 2 })}${unit ? ` ${unit}` : ''}`
 
+const formatChartBarValue = (value: number, unit: string) =>
+  unit
+    ? value.toLocaleString(undefined, { maximumFractionDigits: 1 })
+    : Math.round(value).toLocaleString()
+
 const emptyTotals = (): PeriodTotals => ({
   distance: 0,
   runTimeSeconds: 0,
@@ -196,6 +214,73 @@ const getWeekStart = (date: Date) => {
 
 const getMonthStart = (date: Date) =>
   new Date(date.getFullYear(), date.getMonth(), 1)
+
+const getMonthLabel = (date: Date) =>
+  new Intl.DateTimeFormat(undefined, {
+    month: 'short',
+    year: 'numeric',
+  }).format(date)
+
+const emptyChartStat = (
+  date: string,
+  label: string,
+  tooltipTitle: string,
+): ChartStat => ({
+  date,
+  label,
+  tooltipTitle,
+  distance: 0,
+  runTimeSeconds: 0,
+  pushUps: 0,
+  crunches: 0,
+  pullUps: 0,
+})
+
+const addStatValues = (target: ChartStat, source: DailyStat) => {
+  target.distance = sumDistance(target.distance, source.distance)
+  target.runTimeSeconds += source.runTimeSeconds
+  target.pushUps += source.pushUps
+  target.crunches += source.crunches
+  target.pullUps += source.pullUps
+}
+
+const aggregateChartStats = (
+  sourceStats: DailyStat[],
+  aggregation: ChartAggregation,
+) => {
+  if (aggregation === 'day') {
+    return sourceStats.map((stat) => ({
+      ...stat,
+      label: formatDate(stat.date).slice(0, 5),
+      tooltipTitle: formatDate(stat.date),
+    }))
+  }
+
+  const statsByPeriod = new Map<string, ChartStat>()
+
+  sourceStats.forEach((stat) => {
+    const statDate = parseEntryDate(stat.date)
+    const periodStart =
+      aggregation === 'week' ? getWeekStart(statDate) : getMonthStart(statDate)
+    const periodKey = dateKeyFromDate(periodStart)
+    const label =
+      aggregation === 'week'
+        ? formatDate(periodKey).slice(0, 5)
+        : getMonthLabel(periodStart)
+    const tooltipTitle =
+      aggregation === 'week'
+        ? `Week of ${formatDate(periodKey)}`
+        : getMonthLabel(periodStart)
+    const current =
+      statsByPeriod.get(periodKey) ??
+      emptyChartStat(periodKey, label, tooltipTitle)
+
+    addStatValues(current, stat)
+    statsByPeriod.set(periodKey, current)
+  })
+
+  return Array.from(statsByPeriod.values())
+}
 
 const getTotalsSince = (sourceEntries: TrainingEntry[], startDate: Date) =>
   sourceEntries.reduce((totals, entry) => {
@@ -237,6 +322,17 @@ function App() {
   const [editError, setEditError] = useState('')
   const [deleteEntryId, setDeleteEntryId] = useState<string | null>(null)
   const [selectedStatDate, setSelectedStatDate] = useState<string | null>(null)
+  const [chartRange, setChartRange] = useState<ChartRange>(30)
+  const [chartAggregation, setChartAggregation] =
+    useState<ChartAggregation>('day')
+  const [visibleMetrics, setVisibleMetrics] = useState<Record<StatKey, boolean>>(
+    {
+      distance: true,
+      pushUps: true,
+      crunches: true,
+      pullUps: true,
+    },
+  )
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -292,13 +388,13 @@ function App() {
     [entries],
   )
 
-  const last30Stats = useMemo<DailyStat[]>(() => {
+  const dailyChartStats = useMemo<DailyStat[]>(() => {
     const entriesByDate = new Map(entries.map((entry) => [entry.date, entry]))
     const endDate = parseEntryDate(today())
 
-    return Array.from({ length: 30 }, (_, index) => {
+    return Array.from({ length: chartRange }, (_, index) => {
       const date = new Date(endDate)
-      date.setDate(endDate.getDate() - (29 - index))
+      date.setDate(endDate.getDate() - (chartRange - 1 - index))
       const dateKey = dateKeyFromDate(date)
       const entry = entriesByDate.get(dateKey)
 
@@ -313,16 +409,21 @@ function App() {
         pullUps: entry?.pullUps ?? 0,
       }
     })
-  }, [entries])
+  }, [chartRange, entries])
+
+  const chartStats = useMemo(
+    () => aggregateChartStats(dailyChartStats, chartAggregation),
+    [chartAggregation, dailyChartStats],
+  )
 
   const chartSeries = useMemo(
     () => {
       const distanceMaxValue = Math.max(
-        ...last30Stats.map((stat) => stat.distance),
+        ...chartStats.map((stat) => stat.distance),
         1,
       )
       const repsMaxValue = Math.max(
-        ...last30Stats.flatMap((stat) => [
+        ...chartStats.flatMap((stat) => [
           stat.pushUps,
           stat.crunches,
           stat.pullUps,
@@ -330,17 +431,23 @@ function App() {
         1,
       )
 
-      return chartMetrics.map((metric) => {
+      const visibleChartMetrics = chartMetrics.filter(
+        (metric) => visibleMetrics[metric.key],
+      )
+
+      return visibleChartMetrics.map((metric) => {
         const maxValue = metric.key === 'distance' ? distanceMaxValue : repsMaxValue
-        const total = last30Stats.reduce(
+        const total = chartStats.reduce(
           (sum, stat) => sum + stat[metric.key],
           0,
         )
-        const bars = last30Stats.map((stat, index) => {
-          const groupWidth = 700 / last30Stats.length
-          const barWidth = Math.max(2, groupWidth / chartMetrics.length - 1)
+        const bars = chartStats.map((stat, index) => {
+          const groupWidth = 700 / chartStats.length
+          const barWidth = Math.max(2, groupWidth / visibleChartMetrics.length - 1)
           const x =
-            50 + index * groupWidth + chartMetrics.indexOf(metric) * (barWidth + 1)
+            50 +
+            index * groupWidth +
+            visibleChartMetrics.indexOf(metric) * (barWidth + 1)
           const height = (stat[metric.key] / maxValue) * 136
 
           return {
@@ -350,31 +457,36 @@ function App() {
             height,
             value: stat[metric.key],
             date: stat.date,
+            tooltipTitle: stat.tooltipTitle,
           }
         })
 
         return { ...metric, bars, total }
       })
     },
-    [last30Stats],
+    [chartStats, visibleMetrics],
   )
 
   const chartDateLabels = useMemo(
     () =>
-      last30Stats
+      chartStats
         .map((stat, index) => ({
           date: stat.date,
-          x: 50 + (index * 700) / last30Stats.length + 350 / last30Stats.length,
-          show: index === 0 || index === last30Stats.length - 1 || index % 5 === 0,
+          label: stat.label,
+          x: 50 + (index * 700) / chartStats.length + 350 / chartStats.length,
+          show:
+            index === 0 ||
+            index === chartStats.length - 1 ||
+            index % Math.max(1, Math.ceil(chartStats.length / 6)) === 0,
         }))
         .filter((label) => label.show),
-    [last30Stats],
+    [chartStats],
   )
 
   const chartDayTargets = useMemo(
     () =>
-      last30Stats.map((stat, index) => {
-        const groupWidth = 700 / last30Stats.length
+      chartStats.map((stat, index) => {
+        const groupWidth = 700 / chartStats.length
 
         return {
           ...stat,
@@ -383,7 +495,7 @@ function App() {
           width: groupWidth,
         }
       }),
-    [last30Stats],
+    [chartStats],
   )
 
   const selectedStat =
@@ -391,23 +503,26 @@ function App() {
 
   const chartScales = useMemo(() => {
     const distanceMaxValue = Math.max(
-      ...last30Stats.map((stat) => stat.distance),
+      ...chartStats.map((stat) => stat.distance),
       1,
     )
+    const visibleRepKeys = chartMetrics
+      .filter((metric) => metric.key !== 'distance' && visibleMetrics[metric.key])
+      .map((metric) => metric.key)
     const repsMaxValue = Math.max(
-      ...last30Stats.flatMap((stat) => [
-        stat.pushUps,
-        stat.crunches,
-        stat.pullUps,
-      ]),
+      ...chartStats.flatMap((stat) =>
+        visibleRepKeys.map((metricKey) => stat[metricKey]),
+      ),
       1,
     )
 
     return {
-      distance: [distanceMaxValue, distanceMaxValue / 2, 0],
+      distance: visibleMetrics.distance
+        ? [distanceMaxValue, distanceMaxValue / 2, 0]
+        : [],
       reps: [repsMaxValue, repsMaxValue / 2, 0],
     }
-  }, [last30Stats])
+  }, [chartStats, visibleMetrics])
 
   const periodTotals = useMemo(() => {
     const currentDate = parseEntryDate(today())
@@ -443,6 +558,19 @@ function App() {
   const updateForm = (field: keyof TrainingForm, value: string) => {
     setForm((current) => ({ ...current, [field]: value }))
     setError('')
+  }
+
+  const toggleMetric = (metricKey: StatKey) => {
+    setVisibleMetrics((current) => {
+      const visibleCount = Object.values(current).filter(Boolean).length
+
+      if (current[metricKey] && visibleCount === 1) {
+        return current
+      }
+
+      return { ...current, [metricKey]: !current[metricKey] }
+    })
+    setSelectedStatDate(null)
   }
 
   const buildEntry = (
@@ -733,7 +861,54 @@ function App() {
         ))}
       </section>
 
-      <h2 className="section-title" id="stats-title">Last 30 Days</h2>
+      <div className="section-title-row">
+        <h2 className="section-title" id="stats-title">
+          Last {chartRange} Days
+        </h2>
+        <div className="chart-controls">
+          <div className="chart-control-group">
+            <span>View</span>
+            <div className="range-control" aria-label="Chart aggregation">
+              {chartAggregations.map((aggregation) => (
+                <button
+                  type="button"
+                  aria-pressed={chartAggregation === aggregation.value}
+                  className={
+                    chartAggregation === aggregation.value ? 'active' : ''
+                  }
+                  key={aggregation.value}
+                  onClick={() => {
+                    setChartAggregation(aggregation.value)
+                    setSelectedStatDate(null)
+                  }}
+                >
+                  {aggregation.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="chart-control-group">
+            <span>Range</span>
+            <div className="range-control" aria-label="Chart range">
+              {chartRanges.map((range) => (
+                <button
+                  type="button"
+                  aria-pressed={chartRange === range}
+                  className={chartRange === range ? 'active' : ''}
+                  key={range}
+                  onClick={() => {
+                    setChartRange(range)
+                    setSelectedStatDate(null)
+                  }}
+                >
+                  {range}d
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
       <section className="stats-panel" aria-labelledby="stats-title">
         <div className="stats-card">
           <svg
@@ -773,18 +948,24 @@ function App() {
             {chartSeries.map((series) => (
               <g className={series.className} key={series.key}>
                 {series.bars.map((bar) => (
-                  <rect
-                    key={bar.date}
-                    x={bar.x}
-                    y={bar.y}
-                    width={bar.width}
-                    height={bar.height}
-                    rx="1.5"
-                  >
-                    <title>
-                      {formatDate(bar.date)}: {formatStatValue(bar.value, series.unit)}
-                    </title>
-                  </rect>
+                  <Fragment key={bar.date}>
+                    <rect
+                      x={bar.x}
+                      y={bar.y}
+                      width={bar.width}
+                      height={bar.height}
+                      rx="1.5"
+                    />
+                    {chartAggregation !== 'day' && bar.value > 0 && (
+                      <text
+                        className="chart-value-label"
+                        x={bar.x + bar.width / 2}
+                        y={Math.max(14, bar.y - 6)}
+                      >
+                        {formatChartBarValue(bar.value, series.unit)}
+                      </text>
+                    )}
+                  </Fragment>
                 ))}
               </g>
             ))}
@@ -802,40 +983,48 @@ function App() {
                 onFocus={() => setSelectedStatDate(stat.date)}
                 onMouseEnter={() => setSelectedStatDate(stat.date)}
                 onMouseLeave={() => setSelectedStatDate(null)}
-              >
-                <title>
-                  {formatDate(stat.date)}: {formatStatValue(stat.distance, 'km')},{' '}
-                  {formatDurationSeconds(stat.runTimeSeconds)},{' '}
-                  {stat.pushUps.toLocaleString()} push-ups,{' '}
-                  {stat.crunches.toLocaleString()} crunches,{' '}
-                  {stat.pullUps.toLocaleString()} pull-ups
-                </title>
-              </rect>
+              />
             ))}
 
             {chartDateLabels.map((label) => (
-              <text
-                className="date-label"
-                key={label.date}
-                x={label.x}
-                y="194"
-                transform={`rotate(90 ${label.x} 194)`}
-              >
-                {formatDate(label.date).slice(0, 5)}
-              </text>
+              <Fragment key={label.date}>
+                <line
+                  className="date-tick"
+                  x1={label.x}
+                  x2={label.x}
+                  y1="176"
+                  y2="186"
+                />
+                <text className="date-label" x={label.x} y="205">
+                  {label.label}
+                </text>
+              </Fragment>
             ))}
           </svg>
 
           <dl className="stats-legend">
-            {chartSeries.map((line) => (
-              <div key={line.key}>
-                <dt>
-                  <span className={`legend-swatch ${line.className}`} />
-                  {line.label}
-                </dt>
-                <dd>{formatStatValue(line.total, line.unit)}</dd>
-              </div>
-            ))}
+            {chartMetrics.map((metric) => {
+              const series = chartSeries.find((line) => line.key === metric.key)
+
+              return (
+                <div
+                  className={visibleMetrics[metric.key] ? '' : 'inactive'}
+                  key={metric.key}
+                >
+                  <dt>
+                    <button
+                      type="button"
+                      aria-pressed={visibleMetrics[metric.key]}
+                      onClick={() => toggleMetric(metric.key)}
+                    >
+                      <span className={`legend-swatch ${metric.className}`} />
+                      {metric.label}
+                    </button>
+                  </dt>
+                  <dd>{formatStatValue(series?.total ?? 0, metric.unit)}</dd>
+                </div>
+              )
+            })}
           </dl>
 
           {selectedStat && (
@@ -848,7 +1037,7 @@ function App() {
                 )}%`,
               }}
             >
-              <h3>{formatDate(selectedStat.date)}</h3>
+              <h3>{selectedStat.tooltipTitle}</h3>
               <dl>
                 <div>
                   <dt>Distance</dt>

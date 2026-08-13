@@ -219,6 +219,64 @@ button:focus-visible {
   padding-inline: 12px;
 }
 
+.section-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.chart-controls {
+  display: flex;
+  align-items: center;
+  justify-content: end;
+  gap: 22px;
+  margin-bottom: 10px;
+}
+
+.chart-control-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.chart-control-group > span {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.range-control {
+  display: inline-flex;
+  gap: 2px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--card-bg);
+  padding: 2px;
+  box-shadow: var(--shadow-sm);
+}
+
+.range-control button {
+  min-height: 28px;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  padding: 4px 9px;
+  box-shadow: none;
+  font-size: 12px;
+}
+
+.range-control button:hover {
+  background: var(--table-hover);
+  color: var(--text-h);
+  transform: none;
+}
+
+.range-control button.active {
+  background: var(--accent);
+  color: var(--button-text);
+}
+
 .totals-card {
   border-radius: 10px;
   background: var(--table-hover);
@@ -304,12 +362,26 @@ button:focus-visible {
 }
 
 .stats-chart .date-label {
-  text-anchor: start;
+  text-anchor: middle;
+}
+
+.stats-chart .date-tick {
+  stroke: var(--border);
+  stroke-width: 1;
 }
 
 .stats-chart .axis-label {
   font-size: 11px;
   font-variant-numeric: tabular-nums;
+}
+
+.stats-chart .chart-value-label {
+  fill: var(--text-h);
+  font-size: 10px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  text-anchor: middle;
 }
 
 .stats-chart .distance-label {
@@ -358,12 +430,34 @@ button:focus-visible {
 }
 
 .stats-legend dt {
+  min-width: 0;
+}
+
+.stats-legend button {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  width: 100%;
+  min-height: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
   color: var(--muted);
+  box-shadow: none;
   font-size: 13px;
   font-weight: 750;
+  padding: 0;
+  text-align: left;
+}
+
+.stats-legend button:hover {
+  background: transparent;
+  color: var(--text-h);
+  transform: none;
+}
+
+.stats-legend .inactive {
+  opacity: 0.45;
 }
 
 .stats-legend dd {
@@ -672,6 +766,16 @@ button:focus-visible {
 
   .stats-card {
     grid-template-columns: 1fr;
+  }
+
+  .section-title-row {
+    align-items: start;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .chart-controls {
+    justify-content: start;
   }
 
   .totals-panel {

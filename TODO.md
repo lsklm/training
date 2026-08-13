@@ -13,12 +13,6 @@
 - Add optional notes per day.
 - Add support for more exercise types without changing the table manually.
 
-## Chart
-
-- Add controls for 7, 30, and 90 day ranges.
-- Add an option to hide/show individual chart metrics.
-- Add weekly/monthly chart aggregation views.
-
 ## UX
 
 - Improve keyboard focus management in edit and delete modals.
