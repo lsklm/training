@@ -69,7 +69,7 @@ test('component flow adds, edits, deletes, and restores an entry', async () => {
   await user.type(screen.getByLabelText(/^Date$/i), '2026-08-12')
   await user.type(screen.getByLabelText(/Run distance/i), '2.8')
   await user.type(screen.getByLabelText(/^Run time$/i), '15:00')
-  await user.type(screen.getByLabelText(/Push-ups/i), '40')
+  await user.type(screen.getByLabelText(/Push-ups/i), '5,6,7,8')
   await user.type(screen.getByLabelText(/^Notes$/i), 'Morning')
   await user.click(screen.getByRole('button', { name: /Add entry/i }))
 
@@ -78,8 +78,12 @@ test('component flow adds, edits, deletes, and restores an entry', async () => {
   })
   assert.match(getEntryRows()[0].textContent ?? '', /12 Aug 2026/)
   assert.match(getEntryRows()[0].textContent ?? '', /2\.8 km/)
-  assert.match(getEntryRows()[0].textContent ?? '', /40/)
+  assert.match(getEntryRows()[0].textContent ?? '', /26/)
   assert.equal(putRequests.length, 1)
+  assert.deepEqual(
+    (putRequests[0].body as TrainingEntry[])[0].exercises?.pushUps,
+    { total: 26, sets: [5, 6, 7, 8] },
+  )
 
   await user.click(screen.getByRole('button', { name: /Edit entry/i }))
   const editDialog = await screen.findByRole('dialog', { name: /Edit Entry/i })
@@ -94,6 +98,19 @@ test('component flow adds, edits, deletes, and restores an entry', async () => {
     assert.match(getEntryRows()[0].textContent ?? '', /3\.1 km/)
     assert.match(getEntryRows()[0].textContent ?? '', /45/)
   })
+
+  await user.clear(screen.getByLabelText(/^Date$/i))
+  await user.type(screen.getByLabelText(/^Date$/i), '2026-08-12')
+  await user.type(screen.getByLabelText(/Push-ups/i), '5')
+  await user.click(screen.getByRole('button', { name: /Add entry/i }))
+
+  await waitFor(() => {
+    assert.match(getEntryRows()[0].textContent ?? '', /50/)
+  })
+  assert.deepEqual(
+    (putRequests.at(-1)?.body as TrainingEntry[])[0].exercises?.pushUps,
+    { total: 50, sets: [45, 5] },
+  )
 
   await user.click(screen.getByRole('button', { name: /Delete entry/i }))
   const deleteDialog = await screen.findByRole('dialog', { name: /Delete Entry/i })
@@ -129,7 +146,7 @@ test('component flow previews and imports add, merge, and skip rows', async () =
   const importFile = new File(
     [
       JSON.stringify({
-        schemaVersion: 1,
+        schemaVersion: 2,
         entries: [
           {
             id: 'duplicate-run',
@@ -208,7 +225,7 @@ test('component flow exports the current log as a versioned JSON backup', async 
     const backupBlob = exportState.blob
     assert.ok(backupBlob)
     assert.deepEqual(JSON.parse(await backupBlob.text()) as unknown, {
-      schemaVersion: 1,
+      schemaVersion: 2,
       entries: initialEntries,
     })
   } finally {
@@ -216,4 +233,102 @@ test('component flow exports the current log as a versioned JSON backup', async 
     URL.revokeObjectURL = originalRevokeObjectUrl
     HTMLAnchorElement.prototype.click = originalAnchorClick
   }
+})
+
+test('personal bests default to best set and can switch to best total', async () => {
+  const user = userEvent.setup()
+  const initialEntries: TrainingEntry[] = [
+    {
+      id: 'set-best',
+      date: '2026-08-12',
+      exercises: { pushUps: { total: 20, sets: [20] } },
+    },
+    {
+      id: 'total-best',
+      date: '2026-08-13',
+      exercises: { pushUps: { total: 26, sets: [5, 6, 7, 8] } },
+    },
+  ]
+
+  await renderApp(initialEntries)
+
+  const personalBestsSection = document.querySelector('.personal-bests-panel')
+  assert.ok(personalBestsSection instanceof HTMLElement)
+
+  const pushUpsCard = within(personalBestsSection)
+    .getByRole('button', { name: /Push-ups/i })
+    .closest('.personal-best-card')
+
+  assert.ok(pushUpsCard)
+  assert.match(pushUpsCard.textContent ?? '', /20/)
+
+  await user.click(screen.getByRole('button', { name: /^Total$/i }))
+
+  assert.match(pushUpsCard.textContent ?? '', /26/)
+})
+
+test('table highlights values that meet configured goals', async () => {
+  const initialEntries: TrainingEntry[] = [
+    {
+      id: 'goal-entry',
+      date: '2026-08-13',
+      running: { distanceKm: 3.2, time: '14:42' },
+      exercises: {
+        pushUps: { total: 70, sets: [70] },
+        crunches: { total: 71, sets: [35, 36] },
+        pullUps: { total: 10, sets: [10] },
+      },
+    },
+  ]
+
+  await renderApp(initialEntries)
+
+  const cells = getEntryRows()[0].querySelectorAll('td')
+
+  assert.match(cells[3].textContent ?? '', /4:36 \/km/)
+  assert.match(cells[4].textContent ?? '', /70/)
+  assert.match(cells[5].textContent ?? '', /71/)
+  assert.equal(cells[1].classList.contains('goal-hit'), true)
+  assert.equal(cells[2].classList.contains('goal-hit'), true)
+  assert.equal(cells[3].classList.contains('goal-hit'), true)
+  assert.equal(cells[4].classList.contains('goal-hit'), true)
+  assert.equal(cells[5].classList.contains('goal-hit'), false)
+  assert.equal(cells[6].classList.contains('goal-hit'), true)
+})
+
+test('log can filter to only entries with goal matches', async () => {
+  const user = userEvent.setup()
+  const initialEntries: TrainingEntry[] = [
+    {
+      id: 'goal-entry',
+      date: '2026-08-13',
+      exercises: {
+        pullUps: { total: 10, sets: [10] },
+      },
+    },
+    {
+      id: 'regular-entry',
+      date: '2026-08-12',
+      exercises: {
+        pullUps: { total: 9, sets: [9] },
+      },
+    },
+  ]
+
+  await renderApp(initialEntries)
+
+  assert.equal(getEntryRows().length, 2)
+
+  await user.click(screen.getByRole('button', { name: /^Goals$/i }))
+
+  await waitFor(() => {
+    assert.equal(getEntryRows().length, 1)
+  })
+  assert.match(getEntryRows()[0].textContent ?? '', /13 Aug 2026/)
+
+  await user.click(screen.getByRole('button', { name: /^All$/i }))
+
+  await waitFor(() => {
+    assert.equal(getEntryRows().length, 2)
+  })
 })

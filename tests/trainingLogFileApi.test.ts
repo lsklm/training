@@ -155,7 +155,10 @@ test('API middleware writes normalized summarized entries', async () => {
         id: 'morning',
         date: '2026-08-12',
         running: { distanceKm: 4, time: '21:00' },
-        exercises: { pushUps: 70, pullUps: 4 },
+        exercises: {
+          pushUps: { total: 70, sets: [40, 30] },
+          pullUps: { total: 4 },
+        },
         notes: 'Morning\nEvening',
       },
     ]
@@ -163,7 +166,7 @@ test('API middleware writes normalized summarized entries', async () => {
     assert.equal(apiCall.response.statusCode, 200)
     assert.deepEqual(apiCall.json, expectedEntries)
     assert.deepEqual(savedEntries, {
-      schemaVersion: 1,
+      schemaVersion: 2,
       entries: expectedEntries,
     })
   } finally {
@@ -175,7 +178,7 @@ test('API middleware accepts versioned training log file writes', async () => {
   const apiCall = await callApi(
     'PUT',
     JSON.stringify({
-      schemaVersion: 1,
+      schemaVersion: 2,
       entries: [
         {
           id: 'entry-1',
@@ -201,7 +204,7 @@ test('API middleware accepts versioned training log file writes', async () => {
     assert.equal(apiCall.response.statusCode, 200)
     assert.deepEqual(apiCall.json, expectedEntries)
     assert.deepEqual(savedLogFile, {
-      schemaVersion: 1,
+      schemaVersion: 2,
       entries: expectedEntries,
     })
   } finally {
@@ -221,7 +224,7 @@ test('API middleware rejects unsupported training log schema versions', async ()
   try {
     assert.equal(apiCall.response.statusCode, 400)
     assert.deepEqual(apiCall.json, {
-      error: 'Unsupported training log schema version. Expected 1.',
+      error: 'Unsupported training log schema version. Expected 2.',
     })
   } finally {
     await cleanupApiCall(apiCall)
@@ -265,7 +268,7 @@ test('API middleware creates timestamped backup before backup-enabled writes', a
     )
     assert.deepEqual(backupContent, existingEntries)
     assert.deepEqual(savedEntries, {
-      schemaVersion: 1,
+      schemaVersion: 2,
       entries: nextEntries,
     })
   } finally {

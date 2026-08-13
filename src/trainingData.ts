@@ -5,11 +5,18 @@ export type TrainingEntry = {
     distanceKm: number
     time?: string
   }
-  exercises?: Record<string, number>
+  exercises?: Record<string, ExerciseEntryValue>
   notes?: string
 }
 
-export const trainingLogSchemaVersion = 1
+export type ExerciseValue = {
+  total: number
+  sets?: number[]
+}
+
+export type ExerciseEntryValue = number | ExerciseValue
+
+export const trainingLogSchemaVersion = 2
 
 export type TrainingLogFile = {
   schemaVersion: typeof trainingLogSchemaVersion
@@ -84,14 +91,77 @@ export const calculatePaceSeconds = (distanceKm: number, time: string) => {
 export const sumDistance = (currentDistance: number, nextDistance: number) =>
   Math.round((currentDistance + nextDistance) * 100) / 100
 
+const sumExerciseSets = (sets: number[]) =>
+  sets.reduce((total, setValue) => total + setValue, 0)
+
+export const normalizeExerciseValue = (value: number | ExerciseValue) => {
+  if (typeof value === 'number') {
+    return { total: value }
+  }
+
+  if (value.sets && value.sets.length > 0) {
+    return {
+      total: sumExerciseSets(value.sets),
+      sets: [...value.sets],
+    }
+  }
+
+  return { total: value.total }
+}
+
+export const parseExerciseInput = (value: string): ExerciseValue | string | null => {
+  const trimmedValue = value.trim()
+
+  if (!trimmedValue) {
+    return null
+  }
+
+  const parts = trimmedValue.split(',').map((part) => part.trim())
+
+  if (parts.some((part) => part === '')) {
+    return 'Use whole numbers like 40 or sets like 5,6,7,8.'
+  }
+
+  const parsedParts = parts.map(Number)
+  const hasInvalidPart = parsedParts.some(
+    (part) => !Number.isInteger(part) || part < 0,
+  )
+
+  if (hasInvalidPart) {
+    return 'Exercise counts and sets must be whole numbers.'
+  }
+
+  if (parsedParts.length === 1) {
+    return { sets: parsedParts, total: parsedParts[0] }
+  }
+
+  return {
+    sets: parsedParts,
+    total: sumExerciseSets(parsedParts),
+  }
+}
+
 export const getEntryExercises = (entry: TrainingEntry) => {
   return { ...(entry.exercises ?? {}) }
 }
 
 export const getExerciseValue = (
-  source: { exercises?: Record<string, number> },
+  source: { exercises?: TrainingEntry['exercises'] },
   exerciseKey: string,
-) => source.exercises?.[exerciseKey] ?? 0
+) => {
+  const value = source.exercises?.[exerciseKey]
+
+  return value ? normalizeExerciseValue(value).total : 0
+}
+
+export const getExerciseSets = (
+  source: { exercises?: TrainingEntry['exercises'] },
+  exerciseKey: string,
+) => {
+  const value = source.exercises?.[exerciseKey]
+
+  return value ? normalizeExerciseValue(value).sets : undefined
+}
 
 export const getWeekStart = (date: Date) => {
   const weekStart = new Date(date)
@@ -268,7 +338,7 @@ export const parseCsvEntries = (csvText: string): TrainingEntry[] => {
           throw new Error(`${entryLabel} ${exercise.label} must be a whole number.`)
         }
 
-        return [[exercise.key, count]]
+        return [[exercise.key, { total: count }]]
       }),
     )
 
@@ -358,21 +428,57 @@ export const validateImportedEntries = (
         throw new Error(`${entryLabel} exercises must be an object.`)
       }
 
-      const exercises: Record<string, number> = {}
+      const exercises: Record<string, ExerciseValue> = {}
 
       Object.entries(entry.exercises).forEach(([exerciseKey, value]) => {
-        if (
-          typeof value !== 'number' ||
-          !Number.isFinite(value) ||
-          value < 0 ||
-          !Number.isInteger(value)
-        ) {
+        if (typeof value === 'number') {
+          if (!Number.isFinite(value) || value < 0 || !Number.isInteger(value)) {
+            throw new Error(
+              `${entryLabel} exercise "${exerciseKey}" must be a whole number.`,
+            )
+          }
+
+          exercises[exerciseKey] = { total: value }
+          return
+        }
+
+        if (!isRecord(value)) {
           throw new Error(
-            `${entryLabel} exercise "${exerciseKey}" must be a whole number.`,
+            `${entryLabel} exercise "${exerciseKey}" must be a whole number or an object with total and sets.`,
           )
         }
 
-        exercises[exerciseKey] = value
+        const sets = Array.isArray(value.sets) ? value.sets : undefined
+        const hasInvalidSet =
+          sets?.some(
+            (setValue) =>
+              typeof setValue !== 'number' ||
+              !Number.isFinite(setValue) ||
+              setValue < 0 ||
+              !Number.isInteger(setValue),
+          ) ?? false
+
+        if (hasInvalidSet) {
+          throw new Error(
+            `${entryLabel} exercise "${exerciseKey}" sets must be whole numbers.`,
+          )
+        }
+
+        if (
+          typeof value.total !== 'number' ||
+          !Number.isFinite(value.total) ||
+          value.total < 0 ||
+          !Number.isInteger(value.total)
+        ) {
+          throw new Error(
+            `${entryLabel} exercise "${exerciseKey}" total must be a whole number.`,
+          )
+        }
+
+        exercises[exerciseKey] = normalizeExerciseValue({
+          total: value.total,
+          ...(sets && sets.length > 0 ? { sets } : {}),
+        })
       })
 
       if (Object.keys(exercises).length > 0) {
@@ -397,7 +503,10 @@ export const validateTrainingLogFile = (value: unknown): TrainingEntry[] | strin
     return 'Training log file must contain a schemaVersion and entries.'
   }
 
-  if (value.schemaVersion !== trainingLogSchemaVersion) {
+  if (
+    value.schemaVersion !== trainingLogSchemaVersion &&
+    value.schemaVersion !== 1
+  ) {
     return `Unsupported training log schema version. Expected ${trainingLogSchemaVersion}.`
   }
 
@@ -409,7 +518,13 @@ export const validateTrainingLogFile = (value: unknown): TrainingEntry[] | strin
 }
 
 export const normalizeEntry = (entry: TrainingEntry): TrainingEntry => {
-  const exercises = getEntryExercises(entry)
+  const exercises = Object.fromEntries(
+    Object.entries(getEntryExercises(entry)).flatMap(([exerciseKey, value]) => {
+      const normalizedValue = normalizeExerciseValue(value)
+
+      return normalizedValue.total > 0 ? [[exerciseKey, normalizedValue]] : []
+    }),
+  )
   const normalizedEntry: TrainingEntry = {
     id: entry.id,
     date: entry.date,
@@ -434,7 +549,10 @@ const getDuplicateKey = (entry: TrainingEntry) => {
   const normalizedEntry = normalizeEntry(entry)
   const exerciseKey = Object.entries(getEntryExercises(normalizedEntry))
     .sort(([firstKey], [secondKey]) => firstKey.localeCompare(secondKey))
-    .map(([exerciseKey, value]) => `${exerciseKey}:${value}`)
+    .map(([exerciseKey, value]) => {
+      const normalizedValue = normalizeExerciseValue(value)
+      return `${exerciseKey}:${normalizedValue.total}:${normalizedValue.sets?.join(',') ?? ''}`
+    })
     .join(',')
 
   return [
@@ -525,9 +643,24 @@ export const summarizeEntries = (sourceEntries: TrainingEntry[]) => {
     }
 
     Object.entries(getEntryExercises(entry)).forEach(([exerciseKey, value]) => {
+      const currentValue = current.exercises?.[exerciseKey]
+      const normalizedCurrentValue = currentValue
+        ? normalizeExerciseValue(currentValue)
+        : null
+      const normalizedValue = normalizeExerciseValue(value)
+      const sets = normalizedCurrentValue
+        ? [
+            ...(normalizedCurrentValue.sets ?? [normalizedCurrentValue.total]),
+            ...(normalizedValue.sets ?? [normalizedValue.total]),
+          ]
+        : (normalizedValue.sets ?? [])
+
       current.exercises = {
         ...(current.exercises ?? {}),
-        [exerciseKey]: (current.exercises?.[exerciseKey] ?? 0) + value,
+        [exerciseKey]: {
+          total: (normalizedCurrentValue?.total ?? 0) + normalizedValue.total,
+          ...(sets.length > 0 ? { sets } : {}),
+        },
       }
     })
 

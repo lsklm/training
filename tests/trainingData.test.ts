@@ -8,6 +8,7 @@ import {
   formatDurationSeconds,
   parseCsvEntries,
   parseDurationSeconds,
+  parseExerciseInput,
   summarizeEntries,
   validateImportedEntries,
   validateTrainingLogFile,
@@ -27,7 +28,7 @@ test('validates and normalizes imported JSON entries', () => {
       id: 'entry-1',
       date: '2026-08-12',
       running: { distanceKm: 2.8, time: '15:00' },
-      exercises: { pushUps: 70 },
+      exercises: { pushUps: 70, pullUps: { total: 18, sets: [5, 6, 7] } },
       notes: '  Good run  ',
     },
   ])
@@ -37,10 +38,26 @@ test('validates and normalizes imported JSON entries', () => {
       id: 'entry-1',
       date: '2026-08-12',
       running: { distanceKm: 2.8, time: '15:00' },
-      exercises: { pushUps: 70 },
+      exercises: {
+        pushUps: { total: 70 },
+        pullUps: { total: 18, sets: [5, 6, 7] },
+      },
       notes: 'Good run',
     },
   ])
+})
+
+test('parses exercise totals and comma-separated sets', () => {
+  assert.deepEqual(parseExerciseInput('40'), { sets: [40], total: 40 })
+  assert.deepEqual(parseExerciseInput('5,6,7,8'), {
+    sets: [5, 6, 7, 8],
+    total: 26,
+  })
+  assert.equal(parseExerciseInput(''), null)
+  assert.equal(
+    parseExerciseInput('5,,7'),
+    'Use whole numbers like 40 or sets like 5,6,7,8.',
+  )
 })
 
 test('validates versioned training log files and legacy entry arrays', () => {
@@ -56,10 +73,10 @@ test('validates versioned training log files and legacy entry arrays', () => {
   assert.deepEqual(validateTrainingLogFile(entries), entries)
   assert.equal(
     validateTrainingLogFile({ schemaVersion: 999, entries }),
-    'Unsupported training log schema version. Expected 1.',
+    'Unsupported training log schema version. Expected 2.',
   )
   assert.equal(
-    validateTrainingLogFile({ schemaVersion: 1, entries: {} }),
+    validateTrainingLogFile({ schemaVersion: 2, entries: {} }),
     'Training log file entries must be an array.',
   )
 })
@@ -113,7 +130,11 @@ test('parses CSV entries with dotted dates, comma decimals, notes, and counts', 
       {
         date: '2025-01-02',
         running: { distanceKm: 4.2, time: '0:20:10' },
-        exercises: { pushUps: 30, crunches: 40, pullUps: 5 },
+        exercises: {
+          pushUps: { total: 30 },
+          crunches: { total: 40 },
+          pullUps: { total: 5 },
+        },
         notes: 'easy, cold',
       },
       {
@@ -137,7 +158,7 @@ test('skips CSV rows that only contain a date', () => {
 
   assert.equal(entries.length, 1)
   assert.equal(entries[0].date, '2025-01-03')
-  assert.deepEqual(entries[0].exercises, { pushUps: 12 })
+  assert.deepEqual(entries[0].exercises, { pushUps: { total: 12 } })
 })
 
 test('summarizes entries by date without losing partial running data or notes', () => {
@@ -168,13 +189,13 @@ test('summarizes entries by date without losing partial running data or notes', 
       id: 'run-1',
       date: '2026-08-12',
       running: { distanceKm: 4.05, time: '15:00' },
-      exercises: { pushUps: 70, pullUps: 5 },
+      exercises: { pushUps: { total: 70, sets: [40, 30] }, pullUps: { total: 5 } },
       notes: 'Morning\nEvening',
     },
     {
       id: 'other',
       date: '2026-08-13',
-      exercises: { crunches: 50 },
+      exercises: { crunches: { total: 50 } },
     },
   ])
 })
@@ -207,7 +228,7 @@ test('detects duplicate import entries before merging', () => {
       {
         date: '2026-08-12',
         running: { distanceKm: 2.8, time: '15:00' },
-        exercises: { pushUps: 70 },
+        exercises: { pushUps: { total: 70 } },
         notes: 'Morning',
       },
     ],

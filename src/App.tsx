@@ -11,12 +11,14 @@ import {
   dateKeyFromDate,
   exerciseTypes,
   formatDurationSeconds,
+  getExerciseSets,
   getExerciseValue,
   getMonthStart,
   getWeekStart,
   parseCsvEntries,
   parseDurationSeconds,
   parseEntryDate,
+  parseExerciseInput,
   sumDistance,
   summarizeEntries,
   validateTrainingLogFile,
@@ -82,6 +84,7 @@ type Theme = 'light' | 'dark'
 type ChartRange = 7 | 30 | 90
 type ChartAggregation = 'day' | 'week' | 'month'
 type RunningTrendMetric = 'distance' | 'pace'
+type PersonalBestMode = 'set' | 'total'
 type SaveStatus = {
   type: 'saving' | 'saved' | 'error'
   message: string
@@ -122,6 +125,27 @@ const chartMetrics: ChartMetric[] = [
   })),
 ]
 
+const trainingGoals = {
+  exercises: {
+    pushUps: 70,
+    crunches: 71,
+    pullUps: 10,
+  },
+  runBenchmark: {
+    distanceKm: 3.2,
+    distanceToleranceKm: 0.2,
+    time: '14:42',
+  },
+}
+
+const trainingGoalPaceSeconds = (() => {
+  const benchmarkSeconds = parseDurationSeconds(trainingGoals.runBenchmark.time)
+
+  return benchmarkSeconds === null
+    ? null
+    : Math.round(benchmarkSeconds / trainingGoals.runBenchmark.distanceKm)
+})()
+
 const today = () => {
   const now = new Date()
   const offsetDate = new Date(now.getTime() - now.getTimezoneOffset() * 60000)
@@ -148,6 +172,37 @@ const formatPace = (distanceKm: number, time: string) => {
   return `${formatDurationSeconds(seconds)} /km`
 }
 
+const isGoalPace = (running: TrainingEntry['running']) => {
+  if (!running?.time || trainingGoalPaceSeconds === null) {
+    return false
+  }
+
+  const paceSeconds = calculatePaceSeconds(running.distanceKm, running.time)
+  const distanceDelta = Math.abs(
+    running.distanceKm - trainingGoals.runBenchmark.distanceKm,
+  )
+
+  return (
+    paceSeconds !== null &&
+    distanceDelta <= trainingGoals.runBenchmark.distanceToleranceKm &&
+    paceSeconds <= trainingGoalPaceSeconds
+  )
+}
+
+const getExerciseGoal = (exerciseKey: string) =>
+  trainingGoals.exercises[exerciseKey as keyof typeof trainingGoals.exercises]
+
+const isExerciseGoal = (entry: TrainingEntry, exerciseKey: string) => {
+  const exerciseGoal = getExerciseGoal(exerciseKey)
+  const bestExerciseSet = Math.max(...(getExerciseSets(entry, exerciseKey) ?? []), 0)
+
+  return exerciseGoal !== undefined && bestExerciseSet >= exerciseGoal
+}
+
+const hasEntryGoalHit = (entry: TrainingEntry) =>
+  isGoalPace(entry.running) ||
+  exerciseTypes.some((exercise) => isExerciseGoal(entry, exercise.key))
+
 const formatPaceSeconds = (seconds: number) =>
   `${formatDurationSeconds(Math.round(seconds))} /km`
 
@@ -169,6 +224,9 @@ const formatBackupDate = () => today().replaceAll('-', '')
 
 const formatStatValue = (value: number, unit: string) =>
   `${value.toLocaleString(undefined, { maximumFractionDigits: 2 })}${unit ? ` ${unit}` : ''}`
+
+const formatExerciseSets = (sets?: number[]) =>
+  sets && sets.length > 1 ? `Sets: ${sets.join(', ')}` : ''
 
 const formatChartBarValue = (value: number, unit: string) =>
   unit
@@ -333,7 +391,10 @@ const getTotalsBetween = (
 const getTotalsSince = (sourceEntries: TrainingEntry[], startDate: Date) =>
   getTotalsBetween(sourceEntries, startDate)
 
-const getPersonalBests = (sourceEntries: TrainingEntry[]) => {
+const getPersonalBests = (
+  sourceEntries: TrainingEntry[],
+  personalBestMode: PersonalBestMode,
+) => {
   const dailyEntries = summarizeEntries(sourceEntries)
 
   const bestDistanceEntry = dailyEntries.reduce<TrainingEntry | null>(
@@ -384,10 +445,17 @@ const getPersonalBests = (sourceEntries: TrainingEntry[]) => {
   )
 
   const exerciseBests = exerciseTypes.map((exercise) => {
+    const getExerciseBestValue = (entry: TrainingEntry) => {
+      if (personalBestMode === 'total') {
+        return getExerciseValue(entry, exercise.key)
+      }
+
+      return Math.max(...(getExerciseSets(entry, exercise.key) ?? []), 0)
+    }
     const bestEntry = dailyEntries.reduce<TrainingEntry | null>(
       (currentBest, entry) =>
-        getExerciseValue(entry, exercise.key) >
-        (currentBest ? getExerciseValue(currentBest, exercise.key) : 0)
+        getExerciseBestValue(entry) >
+        (currentBest ? getExerciseBestValue(currentBest) : 0)
           ? entry
           : currentBest,
       null,
@@ -396,8 +464,8 @@ const getPersonalBests = (sourceEntries: TrainingEntry[]) => {
     return {
       label: exercise.label,
       value:
-        bestEntry && getExerciseValue(bestEntry, exercise.key) > 0
-          ? getExerciseValue(bestEntry, exercise.key).toLocaleString()
+        bestEntry && getExerciseBestValue(bestEntry) > 0
+          ? getExerciseBestValue(bestEntry).toLocaleString()
           : '-',
       date: bestEntry ? bestEntry.date : '',
     }
@@ -516,6 +584,9 @@ function App() {
   const [includeEmptyRunningPeriods, setIncludeEmptyRunningPeriods] =
     useState(false)
   const [showRunningMovingAverage, setShowRunningMovingAverage] = useState(true)
+  const [personalBestMode, setPersonalBestMode] =
+    useState<PersonalBestMode>('set')
+  const [showOnlyGoalRows, setShowOnlyGoalRows] = useState(false)
   const [chartRange, setChartRange] = useState<ChartRange>(30)
   const [chartAggregation, setChartAggregation] =
     useState<ChartAggregation>('day')
@@ -662,6 +733,14 @@ function App() {
         return dateSort || b.id.localeCompare(a.id)
       }),
     [entries],
+  )
+
+  const visibleLogEntries = useMemo(
+    () =>
+      showOnlyGoalRows
+        ? sortedEntries.filter((entry) => hasEntryGoalHit(entry))
+        : sortedEntries,
+    [showOnlyGoalRows, sortedEntries],
   )
 
   const dailyChartStats = useMemo<DailyStat[]>(() => {
@@ -1073,8 +1152,8 @@ function App() {
   }, [entries])
 
   const personalBests = useMemo<PersonalBest[]>(
-    () => getPersonalBests(entries),
-    [entries],
+    () => getPersonalBests(entries, personalBestMode),
+    [entries, personalBestMode],
   )
 
   const saveEntries = async (
@@ -1207,9 +1286,27 @@ function App() {
     }
 
     if (hasExercises) {
-      entry.exercises = Object.fromEntries(
-        exerciseEntries.map(([exerciseKey, value]) => [exerciseKey, Number(value)]),
-      )
+      const exercises: TrainingEntry['exercises'] = {}
+
+      for (const [exerciseKey, value] of exerciseEntries) {
+        const parsedExercise = parseExerciseInput(value)
+
+        if (typeof parsedExercise === 'string') {
+          return parsedExercise
+        }
+
+        if (parsedExercise && parsedExercise.total > 0) {
+          exercises[exerciseKey] = parsedExercise
+        }
+      }
+
+      if (Object.keys(exercises).length > 0) {
+        entry.exercises = exercises
+      }
+    }
+
+    if (!entry.running && !entry.exercises && !notes) {
+      return 'Add at least one training value or note.'
     }
 
     if (notes) {
@@ -1226,7 +1323,9 @@ function App() {
     exercises: Object.fromEntries(
       exerciseTypes.map((exercise) => [
         exercise.key,
-        getExerciseValue(entry, exercise.key)?.toString() || '',
+        getExerciseSets(entry, exercise.key)?.join(',') ||
+          getExerciseValue(entry, exercise.key)?.toString() ||
+          '',
       ]),
     ),
     notes: entry.notes ?? '',
@@ -1242,7 +1341,7 @@ function App() {
       return
     }
 
-    void saveEntries([entry, ...entries])
+    void saveEntries([...entries, entry])
     setForm(defaultForm())
     setError('')
   }
@@ -1392,7 +1491,7 @@ function App() {
       return
     }
 
-    void saveEntries([...entriesToImport, ...entries], { backupReason: 'import' })
+    void saveEntries([...entries, ...entriesToImport], { backupReason: 'import' })
     setImportPreview(null)
   }
 
@@ -1553,11 +1652,9 @@ function App() {
                 <label key={exercise.key}>
                   <span>{exercise.label}</span>
                   <input
-                    type="number"
-                    min="0"
-                    step="1"
+                    type="text"
                     inputMode="numeric"
-                    placeholder="count"
+                    placeholder="total or 5,6,7,8"
                     value={form.exercises[exercise.key] ?? ''}
                     onChange={(event) =>
                       updateFormExercise(exercise.key, event.target.value)
@@ -1585,7 +1682,33 @@ function App() {
         {loadError && <p className="file-error" role="alert">{loadError}</p>}
       </section>
 
-      <h2 className="section-title" id="personal-bests-title">Personal Bests</h2>
+      <div className="section-title-row">
+        <h2 className="section-title" id="personal-bests-title">Personal Bests</h2>
+        <div className="chart-controls">
+          <div className="chart-control-group">
+            <span>Best</span>
+            <div className="range-control" aria-label="Personal best mode">
+              {[
+                { label: 'Set', value: 'set' as const },
+                { label: 'Total', value: 'total' as const },
+              ].map((mode) => (
+                <button
+                  type="button"
+                  aria-pressed={personalBestMode === mode.value}
+                  className={personalBestMode === mode.value ? 'active' : ''}
+                  key={mode.value}
+                  onKeyDown={(event) =>
+                    focusSiblingControl(event, 'button', true)
+                  }
+                  onClick={() => setPersonalBestMode(mode.value)}
+                >
+                  {mode.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
       <section className="personal-bests-panel" aria-labelledby="personal-bests-title">
         {personalBests.map((best) => (
           <button
@@ -1820,7 +1943,7 @@ function App() {
               <h3>No chart data yet</h3>
               <p>
                 Add an entry above to save it in data/training-log.json. Saved
-                distance and exercise counts will appear here for the selected
+                distance and exercise totals will appear here for the selected
                 range.
               </p>
             </div>
@@ -2260,9 +2383,35 @@ function App() {
         </div>
       </section>
 
-      <h2 className="section-title" id="log-title">Log</h2>
+      <div className="section-title-row">
+        <h2 className="section-title" id="log-title">Log</h2>
+        <div className="chart-controls">
+          <div className="chart-control-group">
+            <span>Rows</span>
+            <div className="range-control" aria-label="Log row filter">
+              {[
+                { label: 'All', value: false },
+                { label: 'Goals', value: true },
+              ].map((filter) => (
+                <button
+                  type="button"
+                  aria-pressed={showOnlyGoalRows === filter.value}
+                  className={showOnlyGoalRows === filter.value ? 'active' : ''}
+                  key={filter.label}
+                  onKeyDown={(event) =>
+                    focusSiblingControl(event, 'button', true)
+                  }
+                  onClick={() => setShowOnlyGoalRows(filter.value)}
+                >
+                  {filter.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
       <section className="log-panel" aria-labelledby="log-title">
-        {sortedEntries.length > 0 ? (
+        {visibleLogEntries.length > 0 ? (
           <div className="table-scroll">
             <table className="entry-table">
               <thead>
@@ -2281,26 +2430,40 @@ function App() {
                 </tr>
               </thead>
               <tbody>
-                {sortedEntries.map((entry) => (
+                {visibleLogEntries.map((entry) => (
                   <Fragment key={entry.id}>
-                    <tr
-                      className={
-                        highlightedLogDate === entry.date ? 'highlighted-row' : ''
-                      }
-                      ref={(element) => {
-                        logRowRefs.current[entry.date] = element
-                      }}
-                    >
+                    {(() => {
+                      const isRunningGoalHit = isGoalPace(entry.running)
+
+                      return (
+                        <tr
+                          className={
+                            highlightedLogDate === entry.date
+                              ? 'highlighted-row'
+                              : ''
+                          }
+                          ref={(element) => {
+                            logRowRefs.current[entry.date] = element
+                          }}
+                        >
                       <td>
                         <time dateTime={entry.date}>{formatDate(entry.date)}</time>
                       </td>
-                      <td className="numeric">
+                      <td
+                        className={`numeric${isRunningGoalHit ? ' goal-hit' : ''}`}
+                      >
                         {entry.running
                           ? `${entry.running.distanceKm.toLocaleString()} km`
                           : ''}
                       </td>
-                      <td className="numeric">{entry.running?.time ?? ''}</td>
-                      <td className="numeric">
+                      <td
+                        className={`numeric${isRunningGoalHit ? ' goal-hit' : ''}`}
+                      >
+                        {entry.running?.time ?? ''}
+                      </td>
+                      <td
+                        className={`numeric${isRunningGoalHit ? ' goal-hit' : ''}`}
+                      >
                         {entry.running?.time
                           ? formatPace(
                               entry.running.distanceKm,
@@ -2308,13 +2471,44 @@ function App() {
                             )
                           : ''}
                       </td>
-                      {exerciseTypes.map((exercise) => (
-                        <td className="numeric" key={exercise.key}>
-                          {getExerciseValue(entry, exercise.key)
-                            ? getExerciseValue(entry, exercise.key).toLocaleString()
-                            : ''}
-                        </td>
-                      ))}
+                      {exerciseTypes.map((exercise) => {
+                        const exerciseSets = getExerciseSets(entry, exercise.key)
+                        const exerciseSetsTooltip =
+                          formatExerciseSets(exerciseSets)
+                        const exerciseValue = getExerciseValue(
+                          entry,
+                          exercise.key,
+                        )
+                        const isExerciseGoalHit = isExerciseGoal(
+                          entry,
+                          exercise.key,
+                        )
+
+                        return (
+                          <td
+                            className={`numeric${exerciseSetsTooltip ? ' has-multiple-sets' : ''}${isExerciseGoalHit ? ' goal-hit' : ''}`}
+                            key={exercise.key}
+                          >
+                            {exerciseValue ? (
+                              <span
+                                className="exercise-total-wrap"
+                                tabIndex={exerciseSetsTooltip ? 0 : undefined}
+                              >
+                                <span className="exercise-total">
+                                  {exerciseValue.toLocaleString()}
+                                </span>
+                                {exerciseSetsTooltip && (
+                                  <span className="set-tooltip" role="tooltip">
+                                    {exerciseSetsTooltip}
+                                  </span>
+                                )}
+                              </span>
+                            ) : (
+                              ''
+                            )}
+                          </td>
+                        )
+                      })}
                       <td className="note-cell">{entry.notes ?? ''}</td>
                       <td className="actions-column">
                         <div className="row-actions">
@@ -2356,6 +2550,8 @@ function App() {
                         </div>
                       </td>
                     </tr>
+                      )
+                    })()}
 
                   </Fragment>
                 ))}
@@ -2364,8 +2560,9 @@ function App() {
           </div>
         ) : (
           <p className="empty-state">
-            No saved entries yet. Add an entry above and it will be saved in
-            data/training-log.json, then shown in this log table.
+            {sortedEntries.length > 0 && showOnlyGoalRows
+              ? 'No goal matches yet. Switch back to All to see every saved entry.'
+              : 'No saved entries yet. Add an entry above and it will be saved in data/training-log.json, then shown in this log table.'}
           </p>
         )}
       </section>
@@ -2434,10 +2631,9 @@ function App() {
                 <label key={exercise.key}>
                   <span>{exercise.label}</span>
                   <input
-                    type="number"
-                    min="0"
-                    step="1"
+                    type="text"
                     inputMode="numeric"
+                    placeholder="total or 5,6,7,8"
                     value={editForm.exercises[exercise.key] ?? ''}
                     onChange={(event) =>
                       updateEditFormExercise(exercise.key, event.target.value)
@@ -2535,16 +2731,43 @@ function App() {
                           : ''}
                       </td>
                       <td className="numeric">{row.entry.running?.time ?? ''}</td>
-                      {exerciseTypes.map((exercise) => (
-                        <td className="numeric" key={exercise.key}>
-                          {getExerciseValue(row.entry, exercise.key)
-                            ? getExerciseValue(
-                                row.entry,
-                                exercise.key,
-                              ).toLocaleString()
-                            : ''}
-                        </td>
-                      ))}
+                      {exerciseTypes.map((exercise) => {
+                        const exerciseSets = getExerciseSets(
+                          row.entry,
+                          exercise.key,
+                        )
+                        const exerciseSetsTooltip =
+                          formatExerciseSets(exerciseSets)
+                        const exerciseValue = getExerciseValue(
+                          row.entry,
+                          exercise.key,
+                        )
+
+                        return (
+                          <td
+                            className={`numeric${exerciseSetsTooltip ? ' has-multiple-sets' : ''}`}
+                            key={exercise.key}
+                          >
+                            {exerciseValue ? (
+                              <span
+                                className="exercise-total-wrap"
+                                tabIndex={exerciseSetsTooltip ? 0 : undefined}
+                              >
+                                <span className="exercise-total">
+                                  {exerciseValue.toLocaleString()}
+                                </span>
+                                {exerciseSetsTooltip && (
+                                  <span className="set-tooltip" role="tooltip">
+                                    {exerciseSetsTooltip}
+                                  </span>
+                                )}
+                              </span>
+                            ) : (
+                              ''
+                            )}
+                          </td>
+                        )
+                      })}
                       <td className="note-cell">{row.entry.notes ?? ''}</td>
                     </tr>
                   ))}

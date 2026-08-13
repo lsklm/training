@@ -7,12 +7,12 @@ A small local training log app for tracking running and bodyweight exercises.
 - Add daily entries for:
   - Running distance
   - Running time
-  - Configured bodyweight exercise counts
+  - Configured bodyweight exercise totals or sets
   - Optional notes
 - Same-date entries are summarized into one daily row.
 - Running pace is calculated automatically from distance and time.
 - Weekly, monthly, yearly, previous-year, and all-time totals summarize all saved entries, including average pace.
-- Personal bests show longest distance, fastest pace, and highest daily exercise totals.
+- Personal bests show longest distance, fastest pace, and exercise bests by single set or daily total.
 - Running line chart has metric and range toggles for distance or average pace by day, week, or month, plus average reference and moving-average lines.
 - Running trend charts can include only periods with saved running data or fill empty periods as zero-distance gaps.
 - Running trend chart tooltips show distance, pace, and moving-average values for the selected period.
@@ -40,24 +40,29 @@ The saved file uses a versioned envelope:
 
 ```json
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "entries": [
     {
       "id": "entry-1",
       "date": "2026-08-12",
       "notes": "Felt strong.",
       "exercises": {
-        "pushUps": 70,
-        "crunches": 50
+        "pushUps": {
+          "total": 70
+        },
+        "pullUps": {
+          "sets": [5, 6, 7],
+          "total": 18
+        }
       }
     }
   ]
 }
 ```
 
-Legacy files that contain only an array of entries are still accepted and are rewritten in the versioned format on the next save.
+Legacy files that contain only an array of entries, schema version 1 files, and numeric exercise totals are still accepted and are rewritten in the current versioned format on the next save.
 
-Bodyweight exercise counts are saved on each entry under an `exercises` object.
+Bodyweight exercises are saved on each entry under an `exercises` object. A plain input such as `40` is stored as a total. A comma-separated input such as `5,6,7,8` is stored as set reps plus a precomputed total.
 
 The Vite dev server exposes a small local API:
 
@@ -93,13 +98,13 @@ Use `Import` to select a JSON backup or CSV file. The app validates the file and
 - `merge`: same date with different values that will be summarized into the existing daily row
 - `skip`: exact duplicate that will not be imported
 
-A valid JSON import can be either a versioned object with `schemaVersion: 1` and `entries`, or a legacy array of entries. Each entry must have:
+A valid JSON import can be either a versioned object with `schemaVersion: 2` and `entries`, a schema version 1 object, or a legacy array of entries. Each entry must have:
 
 - `id`: non-empty string
 - `date`: `YYYY-MM-DD`
 - optional `running.distanceKm`: positive number
 - optional `running.time`: `mm:ss` or `h:mm:ss`
-- optional `exercises`: object of whole-number counts
+- optional `exercises`: object of whole-number totals or `{ total, sets }` values
 - optional `notes`: text
 
 A CSV import can be exported from Excel as CSV UTF-8. Supported headers:
