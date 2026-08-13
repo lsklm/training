@@ -13,7 +13,7 @@ A small local training log app for tracking running and bodyweight exercises.
 - Running pace is calculated automatically from distance and time.
 - Weekly, monthly, and all-time totals summarize all saved entries, including average pace.
 - Personal bests show longest distance, fastest pace, and highest daily exercise totals.
-- Running line chart has metric and range toggles for distance or average pace by day, week, or month.
+- Running line chart has metric and range toggles for distance or average pace by day, week, or month, plus an average reference line.
 - Running trend charts include only periods with saved running data.
 - Summary chart view supports 7, 30, and 90 day ranges.
 - Chart data can be viewed by day, week, or month.
@@ -24,7 +24,7 @@ A small local training log app for tracking running and bodyweight exercises.
 - Import a validated JSON backup or CSV export into existing saved entries.
 - Data is saved to a local JSON file.
 - Light and dark themes with a manual theme switch.
-- Exercise fields, totals, chart metrics, and log columns are generated from the `exerciseTypes` list in `src/App.tsx`.
+- Exercise fields, totals, chart metrics, and log columns are generated from the `exerciseTypes` list in `src/trainingData.ts`.
 
 ## Data Storage
 
@@ -50,7 +50,7 @@ Bodyweight exercise counts are saved on each entry under an `exercises` object:
 The Vite dev server exposes a small local API:
 
 - `GET /api/entries` reads the JSON file
-- `PUT /api/entries` writes the JSON file
+- `PUT /api/entries` validates, summarizes, and writes the JSON file
 
 This means the app is intended to run through the local dev server, not by opening `index.html` directly.
 
@@ -104,6 +104,12 @@ Build for production:
 npm run build
 ```
 
+Run tests:
+
+```sh
+npm test
+```
+
 Run lint:
 
 ```sh
@@ -126,7 +132,11 @@ Examples:
 
 - `src/App.tsx`: app logic, forms, table, chart, modals
 - `src/trainingData.ts`: shared entry types, validation, CSV parsing, and normalization
+- `trainingLogFileApi.ts`: local JSON file API middleware
+- `tests/trainingData.test.ts`: shared data helper tests
+- `tests/trainingLogFileApi.test.ts`: API middleware tests
 - `src/App.css`: component styling
 - `src/index.css`: theme variables and global styling
-- `vite.config.ts`: local JSON file API middleware
+- `vite.config.ts`: Vite setup and middleware registration
+- `tsconfig.test.json`: TypeScript config for Node tests
 - `data/training-log.json`: saved training entries
