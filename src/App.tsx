@@ -27,6 +27,11 @@ type StatKey = 'distance' | 'pushUps' | 'crunches' | 'pullUps'
 
 type DailyStat = Record<StatKey, number> & {
   date: string
+  runTimeSeconds: number
+}
+
+type PeriodTotals = Record<StatKey, number> & {
+  runTimeSeconds: number
 }
 
 type Theme = 'light' | 'dark'
@@ -172,6 +177,43 @@ const formatDate = (date: string) => {
 const formatStatValue = (value: number, unit: string) =>
   `${value.toLocaleString(undefined, { maximumFractionDigits: 2 })}${unit ? ` ${unit}` : ''}`
 
+const emptyTotals = (): PeriodTotals => ({
+  distance: 0,
+  runTimeSeconds: 0,
+  pushUps: 0,
+  crunches: 0,
+  pullUps: 0,
+})
+
+const getWeekStart = (date: Date) => {
+  const weekStart = new Date(date)
+  const day = weekStart.getDay()
+  const daysSinceMonday = day === 0 ? 6 : day - 1
+  weekStart.setDate(weekStart.getDate() - daysSinceMonday)
+  weekStart.setHours(0, 0, 0, 0)
+  return weekStart
+}
+
+const getMonthStart = (date: Date) =>
+  new Date(date.getFullYear(), date.getMonth(), 1)
+
+const getTotalsSince = (sourceEntries: TrainingEntry[], startDate: Date) =>
+  sourceEntries.reduce((totals, entry) => {
+    if (parseEntryDate(entry.date) < startDate) {
+      return totals
+    }
+
+    totals.distance += entry.running?.distanceKm ?? 0
+    totals.runTimeSeconds += entry.running
+      ? (parseDurationSeconds(entry.running.time) ?? 0)
+      : 0
+    totals.pushUps += entry.pushUps ?? 0
+    totals.crunches += entry.crunches ?? 0
+    totals.pullUps += entry.pullUps ?? 0
+
+    return totals
+  }, emptyTotals())
+
 const getPreferredTheme = (): Theme => {
   const storedTheme = window.localStorage.getItem(themeStorageKey)
 
@@ -194,6 +236,7 @@ function App() {
   const [editForm, setEditForm] = useState<TrainingForm>(defaultForm)
   const [editError, setEditError] = useState('')
   const [deleteEntryId, setDeleteEntryId] = useState<string | null>(null)
+  const [selectedStatDate, setSelectedStatDate] = useState<string | null>(null)
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -262,6 +305,9 @@ function App() {
       return {
         date: dateKey,
         distance: entry?.running?.distanceKm ?? 0,
+        runTimeSeconds: entry?.running
+          ? (parseDurationSeconds(entry.running.time) ?? 0)
+          : 0,
         pushUps: entry?.pushUps ?? 0,
         crunches: entry?.crunches ?? 0,
         pullUps: entry?.pullUps ?? 0,
@@ -325,6 +371,24 @@ function App() {
     [last30Stats],
   )
 
+  const chartDayTargets = useMemo(
+    () =>
+      last30Stats.map((stat, index) => {
+        const groupWidth = 700 / last30Stats.length
+
+        return {
+          ...stat,
+          x: 50 + index * groupWidth,
+          centerX: 50 + index * groupWidth + groupWidth / 2,
+          width: groupWidth,
+        }
+      }),
+    [last30Stats],
+  )
+
+  const selectedStat =
+    chartDayTargets.find((stat) => stat.date === selectedStatDate) ?? null
+
   const chartScales = useMemo(() => {
     const distanceMaxValue = Math.max(
       ...last30Stats.map((stat) => stat.distance),
@@ -344,6 +408,16 @@ function App() {
       reps: [repsMaxValue, repsMaxValue / 2, 0],
     }
   }, [last30Stats])
+
+  const periodTotals = useMemo(() => {
+    const currentDate = parseEntryDate(today())
+
+    return {
+      week: getTotalsSince(entries, getWeekStart(currentDate)),
+      month: getTotalsSince(entries, getMonthStart(currentDate)),
+      all: getTotalsSince(entries, new Date(0)),
+    }
+  }, [entries])
 
   const saveEntries = async (nextEntries: TrainingEntry[]) => {
     const summarizedEntries = summarizeEntries(nextEntries)
@@ -624,6 +698,41 @@ function App() {
         {loadError && <p className="file-error" role="alert">{loadError}</p>}
       </section>
 
+      <h2 className="section-title" id="totals-title">Totals</h2>
+      <section className="totals-panel" aria-labelledby="totals-title">
+        {[
+          { label: 'This Week', totals: periodTotals.week },
+          { label: 'This Month', totals: periodTotals.month },
+          { label: 'Total', totals: periodTotals.all },
+        ].map((period) => (
+          <article className="totals-card" key={period.label}>
+            <h3>{period.label}</h3>
+            <dl>
+              <div>
+                <dt>Distance</dt>
+                <dd>{formatStatValue(period.totals.distance, 'km')}</dd>
+              </div>
+              <div>
+                <dt>Run time</dt>
+                <dd>{formatDurationSeconds(period.totals.runTimeSeconds)}</dd>
+              </div>
+              <div>
+                <dt>Push-ups</dt>
+                <dd>{period.totals.pushUps.toLocaleString()}</dd>
+              </div>
+              <div>
+                <dt>Crunches</dt>
+                <dd>{period.totals.crunches.toLocaleString()}</dd>
+              </div>
+              <div>
+                <dt>Pull-ups</dt>
+                <dd>{period.totals.pullUps.toLocaleString()}</dd>
+              </div>
+            </dl>
+          </article>
+        ))}
+      </section>
+
       <h2 className="section-title" id="stats-title">Last 30 Days</h2>
       <section className="stats-panel" aria-labelledby="stats-title">
         <div className="stats-card">
@@ -680,6 +789,30 @@ function App() {
               </g>
             ))}
 
+            {chartDayTargets.map((stat) => (
+              <rect
+                className="chart-hit-area"
+                key={stat.date}
+                tabIndex={0}
+                x={stat.x}
+                y="40"
+                width={stat.width}
+                height="136"
+                onBlur={() => setSelectedStatDate(null)}
+                onFocus={() => setSelectedStatDate(stat.date)}
+                onMouseEnter={() => setSelectedStatDate(stat.date)}
+                onMouseLeave={() => setSelectedStatDate(null)}
+              >
+                <title>
+                  {formatDate(stat.date)}: {formatStatValue(stat.distance, 'km')},{' '}
+                  {formatDurationSeconds(stat.runTimeSeconds)},{' '}
+                  {stat.pushUps.toLocaleString()} push-ups,{' '}
+                  {stat.crunches.toLocaleString()} crunches,{' '}
+                  {stat.pullUps.toLocaleString()} pull-ups
+                </title>
+              </rect>
+            ))}
+
             {chartDateLabels.map((label) => (
               <text
                 className="date-label"
@@ -704,6 +837,54 @@ function App() {
               </div>
             ))}
           </dl>
+
+          {selectedStat && (
+            <aside
+              className="chart-tooltip"
+              style={{
+                left: `${Math.min(
+                  74,
+                  Math.max(10, (selectedStat.centerX / 800) * 100),
+                )}%`,
+              }}
+            >
+              <h3>{formatDate(selectedStat.date)}</h3>
+              <dl>
+                <div>
+                  <dt>Distance</dt>
+                  <dd>{formatStatValue(selectedStat.distance, 'km')}</dd>
+                </div>
+                <div>
+                  <dt>Run time</dt>
+                  <dd>{formatDurationSeconds(selectedStat.runTimeSeconds)}</dd>
+                </div>
+                <div>
+                  <dt>Pace</dt>
+                  <dd>
+                    {selectedStat.distance > 0
+                      ? `${formatDurationSeconds(
+                          Math.round(
+                            selectedStat.runTimeSeconds / selectedStat.distance,
+                          ),
+                        )} /km`
+                      : '-'}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Push-ups</dt>
+                  <dd>{selectedStat.pushUps.toLocaleString()}</dd>
+                </div>
+                <div>
+                  <dt>Crunches</dt>
+                  <dd>{selectedStat.crunches.toLocaleString()}</dd>
+                </div>
+                <div>
+                  <dt>Pull-ups</dt>
+                  <dd>{selectedStat.pullUps.toLocaleString()}</dd>
+                </div>
+              </dl>
+            </aside>
+          )}
         </div>
       </section>
 

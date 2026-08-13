@@ -8,16 +8,16 @@
 
 ## Training Metrics
 
-- Add weekly and monthly totals.
 - Add personal bests for distance, pace, and repetition counts.
+- Add average pace for week, month, and all-time totals.
 - Add optional notes per day.
 - Add support for more exercise types without changing the table manually.
 
 ## Chart
 
 - Add controls for 7, 30, and 90 day ranges.
-- Add tooltips that show all metric values for a selected day.
 - Add an option to hide/show individual chart metrics.
+- Add weekly/monthly chart aggregation views.
 
 ## UX
 

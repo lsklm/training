@@ -6,6 +6,7 @@
 }
 
 .entry-panel,
+.totals-panel,
 .stats-panel,
 .log-panel {
   margin-bottom: 18px;
@@ -23,6 +24,12 @@
 .log-panel {
   padding: 0;
   overflow: hidden;
+}
+
+.totals-panel {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
 }
 
 .entry-panel {
@@ -212,7 +219,49 @@ button:focus-visible {
   padding-inline: 12px;
 }
 
+.totals-card {
+  border-radius: 10px;
+  background: var(--table-hover);
+  padding: 16px;
+}
+
+.totals-card h3 {
+  color: var(--text-h);
+  font-size: 15px;
+  line-height: 1.2;
+  margin: 0 0 14px;
+}
+
+.totals-card dl {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.totals-card div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.totals-card dt {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 750;
+}
+
+.totals-card dd {
+  margin: 0;
+  color: var(--text-h);
+  font-size: 14px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .stats-card {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 170px;
   gap: 8px;
@@ -237,8 +286,15 @@ button:focus-visible {
   transition: opacity 0.16s ease;
 }
 
-.stats-chart rect:hover {
+.stats-chart rect:hover:not(.chart-hit-area) {
   opacity: 1;
+}
+
+.stats-chart .chart-hit-area {
+  cursor: crosshair;
+  fill: transparent;
+  opacity: 1;
+  outline: none;
 }
 
 .stats-chart text {
@@ -324,6 +380,54 @@ button:focus-visible {
   height: 10px;
   border-radius: 999px;
   flex: 0 0 auto;
+}
+
+.chart-tooltip {
+  position: absolute;
+  top: 18px;
+  z-index: 2;
+  width: 180px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card-bg);
+  box-shadow: var(--shadow-md);
+  padding: 12px;
+  pointer-events: none;
+}
+
+.chart-tooltip h3 {
+  color: var(--text-h);
+  font-size: 13px;
+  line-height: 1.2;
+  margin: 0 0 10px;
+}
+
+.chart-tooltip dl {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+
+.chart-tooltip div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.chart-tooltip dt {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.chart-tooltip dd {
+  margin: 0;
+  color: var(--text-h);
+  font-size: 12px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .table-scroll {
@@ -543,6 +647,7 @@ button:focus-visible {
   }
 
   .entry-panel,
+  .totals-panel,
   .stats-panel,
   .log-panel {
     padding: 18px;
@@ -566,6 +671,10 @@ button:focus-visible {
   }
 
   .stats-card {
+    grid-template-columns: 1fr;
+  }
+
+  .totals-panel {
     grid-template-columns: 1fr;
   }
 
