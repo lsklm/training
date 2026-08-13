@@ -1,3 +1,4 @@
+export const trainingLogSchemaVersion = 1;
 export const exerciseTypes = [
     { key: 'pushUps', label: 'Push-ups', className: 'pushups' },
     { key: 'crunches', label: 'Crunches', className: 'crunches' },
@@ -253,6 +254,21 @@ export const validateImportedEntries = (value) => {
         return importedEntry;
     });
 };
+export const validateTrainingLogFile = (value) => {
+    if (Array.isArray(value)) {
+        return validateImportedEntries(value);
+    }
+    if (!isRecord(value)) {
+        return 'Training log file must contain a schemaVersion and entries.';
+    }
+    if (value.schemaVersion !== trainingLogSchemaVersion) {
+        return `Unsupported training log schema version. Expected ${trainingLogSchemaVersion}.`;
+    }
+    if (!Array.isArray(value.entries)) {
+        return 'Training log file entries must be an array.';
+    }
+    return validateImportedEntries(value.entries);
+};
 export const normalizeEntry = (entry) => {
     const exercises = getEntryExercises(entry);
     const normalizedEntry = {
@@ -270,6 +286,48 @@ export const normalizeEntry = (entry) => {
     }
     return normalizedEntry;
 };
+const getDuplicateKey = (entry) => {
+    const normalizedEntry = normalizeEntry(entry);
+    const exerciseKey = Object.entries(getEntryExercises(normalizedEntry))
+        .sort(([firstKey], [secondKey]) => firstKey.localeCompare(secondKey))
+        .map(([exerciseKey, value]) => `${exerciseKey}:${value}`)
+        .join(',');
+    return [
+        normalizedEntry.date,
+        normalizedEntry.running?.distanceKm ?? '',
+        normalizedEntry.running?.time ?? '',
+        exerciseKey,
+        normalizedEntry.notes ?? '',
+    ].join('|');
+};
+export const buildImportPreviewRows = (existingEntries, importedEntries) => {
+    const seenDuplicateKeys = new Set();
+    const seenDates = new Set();
+    existingEntries.forEach((entry) => {
+        seenDuplicateKeys.add(getDuplicateKey(entry));
+        seenDates.add(entry.date);
+    });
+    return importedEntries.map((entry) => {
+        const normalizedEntry = normalizeEntry(entry);
+        const duplicateKey = getDuplicateKey(entry);
+        if (seenDuplicateKeys.has(duplicateKey)) {
+            return {
+                action: 'skip',
+                entry: normalizedEntry,
+            };
+        }
+        const action = seenDates.has(normalizedEntry.date) ? 'merge' : 'add';
+        seenDuplicateKeys.add(duplicateKey);
+        seenDates.add(normalizedEntry.date);
+        return {
+            action,
+            entry: normalizedEntry,
+        };
+    });
+};
+export const findDuplicateImportEntries = (existingEntries, importedEntries) => buildImportPreviewRows(existingEntries, importedEntries)
+    .filter((row) => row.action === 'skip')
+    .map((row) => row.entry);
 export const summarizeEntries = (sourceEntries) => {
     const entriesByDate = new Map();
     sourceEntries.map(normalizeEntry).forEach((entry) => {
@@ -312,3 +370,7 @@ export const summarizeEntries = (sourceEntries) => {
     });
     return Array.from(entriesByDate.values());
 };
+export const createTrainingLogFile = (sourceEntries) => ({
+    schemaVersion: trainingLogSchemaVersion,
+    entries: summarizeEntries(sourceEntries),
+});

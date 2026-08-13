@@ -1,13 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createTrainingLogFileApi } from '../trainingLogFileApi.js';
-const createMockRequest = (method, body = '') => {
+const createMockRequest = (method, body = '', headers = {}) => {
     const request = new EventEmitter();
     request.method = method;
+    request.headers = headers;
     queueMicrotask(() => {
         if (body) {
             request.emit('data', Buffer.from(body));
@@ -30,12 +31,15 @@ const createMockResponse = () => {
     };
     return response;
 };
-const callApi = async (method, body = '') => {
+const callApi = async (method, body = '', options = {}) => {
     const tempDir = await mkdtemp(join(tmpdir(), 'training-log-api-'));
     const dataFilePath = join(tempDir, 'training-log.json');
-    const request = createMockRequest(method, body);
     const response = createMockResponse();
     try {
+        if (options.initialData !== undefined) {
+            await writeFile(dataFilePath, `${JSON.stringify(options.initialData, null, 2)}\n`);
+        }
+        const request = createMockRequest(method, body, options.headers);
         await createTrainingLogFileApi(dataFilePath)(request, response);
         return {
             dataFilePath,
@@ -108,7 +112,92 @@ test('API middleware writes normalized summarized entries', async () => {
         ];
         assert.equal(apiCall.response.statusCode, 200);
         assert.deepEqual(apiCall.json, expectedEntries);
-        assert.deepEqual(savedEntries, expectedEntries);
+        assert.deepEqual(savedEntries, {
+            schemaVersion: 1,
+            entries: expectedEntries,
+        });
+    }
+    finally {
+        await cleanupApiCall(apiCall);
+    }
+});
+test('API middleware accepts versioned training log file writes', async () => {
+    const apiCall = await callApi('PUT', JSON.stringify({
+        schemaVersion: 1,
+        entries: [
+            {
+                id: 'entry-1',
+                date: '2026-08-12',
+                notes: ' Saved ',
+            },
+        ],
+    }));
+    try {
+        const savedLogFile = JSON.parse(await readFile(apiCall.dataFilePath, 'utf8'));
+        const expectedEntries = [
+            {
+                id: 'entry-1',
+                date: '2026-08-12',
+                notes: 'Saved',
+            },
+        ];
+        assert.equal(apiCall.response.statusCode, 200);
+        assert.deepEqual(apiCall.json, expectedEntries);
+        assert.deepEqual(savedLogFile, {
+            schemaVersion: 1,
+            entries: expectedEntries,
+        });
+    }
+    finally {
+        await cleanupApiCall(apiCall);
+    }
+});
+test('API middleware rejects unsupported training log schema versions', async () => {
+    const apiCall = await callApi('PUT', JSON.stringify({
+        schemaVersion: 999,
+        entries: [],
+    }));
+    try {
+        assert.equal(apiCall.response.statusCode, 400);
+        assert.deepEqual(apiCall.json, {
+            error: 'Unsupported training log schema version. Expected 1.',
+        });
+    }
+    finally {
+        await cleanupApiCall(apiCall);
+    }
+});
+test('API middleware creates timestamped backup before backup-enabled writes', async () => {
+    const existingEntries = [
+        {
+            id: 'existing',
+            date: '2026-08-11',
+            exercises: { pushUps: 20 },
+        },
+    ];
+    const nextEntries = [
+        {
+            id: 'next',
+            date: '2026-08-12',
+            running: { distanceKm: 2.8, time: '15:00' },
+        },
+    ];
+    const apiCall = await callApi('PUT', JSON.stringify(nextEntries), {
+        headers: { 'x-training-log-backup-reason': 'import' },
+        initialData: existingEntries,
+    });
+    try {
+        const backupFiles = await readdir(join(apiCall.tempDir, 'backups'));
+        const backupContent = JSON.parse(await readFile(join(apiCall.tempDir, 'backups', backupFiles[0]), 'utf8'));
+        const savedEntries = JSON.parse(await readFile(apiCall.dataFilePath, 'utf8'));
+        assert.equal(apiCall.response.statusCode, 200);
+        assert.equal(backupFiles.length, 1);
+        assert.match(backupFiles[0], /^training-log-\d{17}-import\.json$/);
+        assert.deepEqual(backupContent, existingEntries);
+        assert.deepEqual(savedEntries, {
+            schemaVersion: 1,
+            entries: nextEntries,
+        });
     }
     finally {
         await cleanupApiCall(apiCall);

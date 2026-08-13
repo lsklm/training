@@ -1,12 +1,16 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  buildImportPreviewRows,
   calculatePaceSeconds,
+  createTrainingLogFile,
+  findDuplicateImportEntries,
   formatDurationSeconds,
   parseCsvEntries,
   parseDurationSeconds,
   summarizeEntries,
   validateImportedEntries,
+  validateTrainingLogFile,
 } from '../src/trainingData.js'
 import type { TrainingEntry } from '../src/trainingData.js'
 
@@ -37,6 +41,27 @@ test('validates and normalizes imported JSON entries', () => {
       notes: 'Good run',
     },
   ])
+})
+
+test('validates versioned training log files and legacy entry arrays', () => {
+  const entries: TrainingEntry[] = [
+    {
+      id: 'entry-1',
+      date: '2026-08-12',
+      running: { distanceKm: 2.8, time: '15:00' },
+    },
+  ]
+
+  assert.deepEqual(validateTrainingLogFile(createTrainingLogFile(entries)), entries)
+  assert.deepEqual(validateTrainingLogFile(entries), entries)
+  assert.equal(
+    validateTrainingLogFile({ schemaVersion: 999, entries }),
+    'Unsupported training log schema version. Expected 1.',
+  )
+  assert.equal(
+    validateTrainingLogFile({ schemaVersion: 1, entries: {} }),
+    'Training log file entries must be an array.',
+  )
 })
 
 test('rejects invalid imported JSON shapes', () => {
@@ -152,6 +177,107 @@ test('summarizes entries by date without losing partial running data or notes', 
       exercises: { crunches: 50 },
     },
   ])
+})
+
+test('detects duplicate import entries before merging', () => {
+  const existingEntries: TrainingEntry[] = [
+    {
+      id: 'saved',
+      date: '2026-08-12',
+      running: { distanceKm: 2.8, time: '15:00' },
+      exercises: { pushUps: 70 },
+      notes: 'Morning',
+    },
+  ]
+  const importedEntries: TrainingEntry[] = [
+    {
+      id: 'imported',
+      date: '2026-08-12',
+      running: { distanceKm: 2.8, time: '15:00' },
+      exercises: { pushUps: 70 },
+      notes: ' Morning ',
+    },
+  ]
+
+  assert.deepEqual(
+    findDuplicateImportEntries(existingEntries, importedEntries).map(
+      comparableEntry,
+    ),
+    [
+      {
+        date: '2026-08-12',
+        running: { distanceKm: 2.8, time: '15:00' },
+        exercises: { pushUps: 70 },
+        notes: 'Morning',
+      },
+    ],
+  )
+})
+
+test('allows same-date import entries with different values', () => {
+  const existingEntries: TrainingEntry[] = [
+    {
+      id: 'saved',
+      date: '2026-08-12',
+      running: { distanceKm: 2.8, time: '15:00' },
+    },
+  ]
+  const importedEntries: TrainingEntry[] = [
+    {
+      id: 'imported',
+      date: '2026-08-12',
+      exercises: { pushUps: 70 },
+    },
+  ]
+
+  assert.deepEqual(
+    findDuplicateImportEntries(existingEntries, importedEntries),
+    [],
+  )
+})
+
+test('builds import preview rows for add, merge, and skip actions', () => {
+  const existingEntries: TrainingEntry[] = [
+    {
+      id: 'saved-run',
+      date: '2026-08-12',
+      running: { distanceKm: 2.8, time: '15:00' },
+    },
+    {
+      id: 'saved-counts',
+      date: '2026-08-13',
+      exercises: { pushUps: 40 },
+    },
+  ]
+  const importedEntries: TrainingEntry[] = [
+    {
+      id: 'new-date',
+      date: '2026-08-14',
+      notes: 'Rest',
+    },
+    {
+      id: 'same-date-different-data',
+      date: '2026-08-13',
+      exercises: { crunches: 50 },
+    },
+    {
+      id: 'duplicate-run',
+      date: '2026-08-12',
+      running: { distanceKm: 2.8, time: '15:00' },
+    },
+  ]
+
+  assert.deepEqual(
+    buildImportPreviewRows(existingEntries, importedEntries).map((row) => ({
+      action: row.action,
+      date: row.entry.date,
+    })),
+    [
+      { action: 'add', date: '2026-08-14' },
+      { action: 'merge', date: '2026-08-13' },
+      { action: 'skip', date: '2026-08-12' },
+    ],
+  )
 })
 
 test('parses and formats durations', () => {

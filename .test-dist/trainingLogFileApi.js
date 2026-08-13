@@ -1,6 +1,6 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { dirname } from 'node:path';
-import { summarizeEntries, validateImportedEntries } from './src/trainingData.js';
+import { dirname, join } from 'node:path';
+import { createTrainingLogFile, validateTrainingLogFile, } from './src/trainingData.js';
 const readRequestBody = (request) => new Promise((resolveBody, reject) => {
     let body = '';
     request.on('data', (chunk) => {
@@ -14,10 +14,27 @@ const sendJson = (response, statusCode, payload) => {
     response.setHeader('Content-Type', 'application/json');
     response.end(JSON.stringify(payload));
 };
+const getBackupReason = (request) => {
+    const header = request.headers['x-training-log-backup-reason'];
+    const reason = Array.isArray(header) ? header[0] : header;
+    return reason === 'import' || reason === 'delete' ? reason : null;
+};
+const getBackupTimestamp = () => new Date().toISOString().replace(/\D/g, '').slice(0, 17);
+const writeBackup = async (dataFilePath, reason) => {
+    const currentData = await readFile(dataFilePath, 'utf8').catch(() => null);
+    if (currentData === null) {
+        return null;
+    }
+    const backupDirectory = join(dirname(dataFilePath), 'backups');
+    const backupFilePath = join(backupDirectory, `training-log-${getBackupTimestamp()}-${reason}.json`);
+    await mkdir(backupDirectory, { recursive: true });
+    await writeFile(backupFilePath, currentData);
+    return backupFilePath;
+};
 export const createTrainingLogFileApi = (dataFilePath) => async (request, response) => {
     try {
         if (request.method === 'GET') {
-            const data = await readFile(dataFilePath, 'utf8').catch(() => '[]');
+            const data = await readFile(dataFilePath, 'utf8').catch(() => `${JSON.stringify(createTrainingLogFile([]), null, 2)}\n`);
             response.statusCode = 200;
             response.setHeader('Content-Type', 'application/json');
             response.end(data);
@@ -35,7 +52,7 @@ export const createTrainingLogFileApi = (dataFilePath) => async (request, respon
             }
             let validatedEntries;
             try {
-                validatedEntries = validateImportedEntries(parsed);
+                validatedEntries = validateTrainingLogFile(parsed);
             }
             catch (error) {
                 sendJson(response, 400, {
@@ -47,10 +64,14 @@ export const createTrainingLogFileApi = (dataFilePath) => async (request, respon
                 sendJson(response, 400, { error: validatedEntries });
                 return;
             }
-            const entries = summarizeEntries(validatedEntries);
+            const trainingLogFile = createTrainingLogFile(validatedEntries);
+            const backupReason = getBackupReason(request);
             await mkdir(dirname(dataFilePath), { recursive: true });
-            await writeFile(dataFilePath, `${JSON.stringify(entries, null, 2)}\n`);
-            sendJson(response, 200, entries);
+            if (backupReason) {
+                await writeBackup(dataFilePath, backupReason);
+            }
+            await writeFile(dataFilePath, `${JSON.stringify(trainingLogFile, null, 2)}\n`);
+            sendJson(response, 200, trainingLogFile.entries);
             return;
         }
         sendJson(response, 405, { error: 'Method not allowed.' });

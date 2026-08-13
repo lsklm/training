@@ -11,10 +11,11 @@ A small local training log app for tracking running and bodyweight exercises.
   - Optional notes
 - Same-date entries are summarized into one daily row.
 - Running pace is calculated automatically from distance and time.
-- Weekly, monthly, and all-time totals summarize all saved entries, including average pace.
+- Weekly, monthly, yearly, previous-year, and all-time totals summarize all saved entries, including average pace.
 - Personal bests show longest distance, fastest pace, and highest daily exercise totals.
-- Running line chart has metric and range toggles for distance or average pace by day, week, or month, plus an average reference line.
-- Running trend charts include only periods with saved running data.
+- Running line chart has metric and range toggles for distance or average pace by day, week, or month, plus average reference and moving-average lines.
+- Running trend charts can include only periods with saved running data or fill empty periods as zero-distance gaps.
+- Running trend chart tooltips show distance, pace, and moving-average values for the selected period.
 - Summary chart view supports 7, 30, and 90 day ranges.
 - Chart data can be viewed by day, week, or month.
 - Distance and configured exercise metrics can be shown or hidden in the chart.
@@ -22,6 +23,7 @@ A small local training log app for tracking running and bodyweight exercises.
 - Edit and delete entries from the log table.
 - Export the current saved entries as a JSON backup.
 - Import a validated JSON backup or CSV export into existing saved entries.
+- Automatic timestamped file backups are created before imports and deletes.
 - Data is saved to a local JSON file.
 - Light and dark themes with a manual theme switch.
 - Exercise fields, totals, chart metrics, and log columns are generated from the `exerciseTypes` list in `src/trainingData.ts`.
@@ -34,18 +36,28 @@ Entries are stored in:
 data/training-log.json
 ```
 
-Bodyweight exercise counts are saved on each entry under an `exercises` object:
+The saved file uses a versioned envelope:
 
 ```json
 {
-  "date": "2026-08-12",
-  "notes": "Felt strong.",
-  "exercises": {
-    "pushUps": 70,
-    "crunches": 50
-  }
+  "schemaVersion": 1,
+  "entries": [
+    {
+      "id": "entry-1",
+      "date": "2026-08-12",
+      "notes": "Felt strong.",
+      "exercises": {
+        "pushUps": 70,
+        "crunches": 50
+      }
+    }
+  ]
 }
 ```
+
+Legacy files that contain only an array of entries are still accepted and are rewritten in the versioned format on the next save.
+
+Bodyweight exercise counts are saved on each entry under an `exercises` object.
 
 The Vite dev server exposes a small local API:
 
@@ -62,9 +74,26 @@ Use the `Export JSON` button in the page header to download the current entries 
 training-log-backup-20260813.json
 ```
 
-Use `Import` to select a JSON backup or CSV file. The app validates the file before adding it to existing entries. Imported rows with matching dates are summarized into the existing daily row.
+The app also creates automatic local backups before confirmed imports and deletes. These are saved next to the data file in:
 
-A valid JSON import must be an array of entries with:
+```text
+data/backups/
+```
+
+Automatic backup files are named like:
+
+```text
+training-log-20260813153045999-import.json
+training-log-20260813153045999-delete.json
+```
+
+Use `Import` to select a JSON backup or CSV file. The app validates the file and shows a preview before saving:
+
+- `add`: new date that will be added
+- `merge`: same date with different values that will be summarized into the existing daily row
+- `skip`: exact duplicate that will not be imported
+
+A valid JSON import can be either a versioned object with `schemaVersion: 1` and `entries`, or a legacy array of entries. Each entry must have:
 
 - `id`: non-empty string
 - `date`: `YYYY-MM-DD`
@@ -132,6 +161,8 @@ Examples:
 
 - `src/App.tsx`: app logic, forms, table, chart, modals
 - `src/trainingData.ts`: shared entry types, validation, CSV parsing, and normalization
+- `tests/App.component.test.tsx`: jsdom component tests for add, edit, delete, undo, import, and export flows
+- `tests/componentTestSetup.ts`: jsdom setup for component tests
 - `trainingLogFileApi.ts`: local JSON file API middleware
 - `tests/trainingData.test.ts`: shared data helper tests
 - `tests/trainingLogFileApi.test.ts`: API middleware tests

@@ -1,7 +1,13 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import type { ChangeEvent, FormEvent } from 'react'
+import type {
+  ChangeEvent,
+  FormEvent,
+  KeyboardEvent as ReactKeyboardEvent,
+} from 'react'
 import {
+  buildImportPreviewRows,
   calculatePaceSeconds,
+  createTrainingLogFile,
   dateKeyFromDate,
   exerciseTypes,
   formatDurationSeconds,
@@ -13,9 +19,9 @@ import {
   parseEntryDate,
   sumDistance,
   summarizeEntries,
-  validateImportedEntries,
-} from './trainingData'
-import type { TrainingEntry } from './trainingData'
+  validateTrainingLogFile,
+} from './trainingData.js'
+import type { ImportPreviewRow, TrainingEntry } from './trainingData.js'
 import './App.css'
 
 type TrainingForm = {
@@ -63,9 +69,13 @@ type RunningTrendPoint = {
   label: string
   distance: number
   paceSeconds: number | null
+  movingAverageDistance: number
+  movingAveragePaceSeconds: number | null
   x: number
   distanceY: number
   paceY: number | null
+  movingAverageDistanceY: number
+  movingAveragePaceY: number | null
 }
 
 type Theme = 'light' | 'dark'
@@ -76,6 +86,15 @@ type SaveStatus = {
   type: 'saving' | 'saved' | 'error'
   message: string
 } | null
+
+type ImportPreview = {
+  fileName: string
+  rows: ImportPreviewRow[]
+}
+
+type SaveEntriesOptions = {
+  backupReason?: 'import' | 'delete'
+}
 
 const entriesApiPath = '/api/entries'
 const themeStorageKey = 'training-log:theme'
@@ -132,17 +151,19 @@ const formatPace = (distanceKm: number, time: string) => {
 const formatPaceSeconds = (seconds: number) =>
   `${formatDurationSeconds(Math.round(seconds))} /km`
 
-const formatWeekday = (date: string) =>
-  new Intl.DateTimeFormat(undefined, { weekday: 'short' }).format(
-    parseEntryDate(date),
-  )
-
-const formatDate = (date: string) => {
+const formatChartDate = (date: string) => {
   const parsedDate = parseEntryDate(date)
   const day = String(parsedDate.getDate()).padStart(2, '0')
   const month = String(parsedDate.getMonth() + 1).padStart(2, '0')
-  return `${day}.${month}.${parsedDate.getFullYear()}`
+  return `${day}.${month}`
 }
+
+const formatDate = (date: string) =>
+  new Intl.DateTimeFormat('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  }).format(parseEntryDate(date))
 
 const formatBackupDate = () => today().replaceAll('-', '')
 
@@ -171,16 +192,21 @@ const buildLinePath = (
   getY: (point: RunningTrendPoint) => number | null,
 ) =>
   points
-    .reduce<string[]>((commands, point) => {
-      const y = getY(point)
+    .reduce<{ commands: string[]; hasOpenLine: boolean }>(
+      (path, point) => {
+        const y = getY(point)
 
-      if (y === null) {
-        return commands
-      }
+        if (y === null) {
+          return { ...path, hasOpenLine: false }
+        }
 
-      commands.push(`${commands.length === 0 ? 'M' : 'L'} ${point.x} ${y}`)
-      return commands
-    }, [])
+        path.commands.push(`${path.hasOpenLine ? 'L' : 'M'} ${point.x} ${y}`)
+        path.hasOpenLine = true
+        return path
+      },
+      { commands: [], hasOpenLine: false },
+    )
+    .commands
     .join(' ')
 
 const getMonthLabel = (date: Date) =>
@@ -188,6 +214,36 @@ const getMonthLabel = (date: Date) =>
     month: 'short',
     year: 'numeric',
   }).format(date)
+
+const getTrendPeriodStart = (date: Date, aggregation: ChartAggregation) => {
+  if (aggregation === 'day') {
+    return date
+  }
+
+  return aggregation === 'week' ? getWeekStart(date) : getMonthStart(date)
+}
+
+const getNextTrendPeriod = (date: Date, aggregation: ChartAggregation) => {
+  const nextDate = new Date(date)
+
+  if (aggregation === 'day') {
+    nextDate.setDate(nextDate.getDate() + 1)
+  } else if (aggregation === 'week') {
+    nextDate.setDate(nextDate.getDate() + 7)
+  } else {
+    nextDate.setMonth(nextDate.getMonth() + 1)
+  }
+
+  return nextDate
+}
+
+const getMovingAverageWindow = (aggregation: ChartAggregation) => {
+  if (aggregation === 'day') {
+    return 7
+  }
+
+  return aggregation === 'week' ? 4 : 3
+}
 
 const emptyChartStat = (
   date: string,
@@ -218,7 +274,7 @@ const aggregateChartStats = (
   if (aggregation === 'day') {
     return sourceStats.map((stat) => ({
       ...stat,
-      label: formatDate(stat.date).slice(0, 5),
+      label: formatChartDate(stat.date),
       tooltipTitle: formatDate(stat.date),
     }))
   }
@@ -232,7 +288,7 @@ const aggregateChartStats = (
     const periodKey = dateKeyFromDate(periodStart)
     const label =
       aggregation === 'week'
-        ? formatDate(periodKey).slice(0, 5)
+        ? formatChartDate(periodKey)
         : getMonthLabel(periodStart)
     const tooltipTitle =
       aggregation === 'week'
@@ -249,9 +305,15 @@ const aggregateChartStats = (
   return Array.from(statsByPeriod.values())
 }
 
-const getTotalsSince = (sourceEntries: TrainingEntry[], startDate: Date) =>
+const getTotalsBetween = (
+  sourceEntries: TrainingEntry[],
+  startDate: Date,
+  endDate?: Date,
+) =>
   sourceEntries.reduce((totals, entry) => {
-    if (parseEntryDate(entry.date) < startDate) {
+    const entryDate = parseEntryDate(entry.date)
+
+    if (entryDate < startDate || (endDate && entryDate >= endDate)) {
       return totals
     }
 
@@ -267,6 +329,9 @@ const getTotalsSince = (sourceEntries: TrainingEntry[], startDate: Date) =>
 
     return totals
   }, emptyTotals())
+
+const getTotalsSince = (sourceEntries: TrainingEntry[], startDate: Date) =>
+  getTotalsBetween(sourceEntries, startDate)
 
 const getPersonalBests = (sourceEntries: TrainingEntry[]) => {
   const dailyEntries = summarizeEntries(sourceEntries)
@@ -380,6 +445,53 @@ const getFocusableElements = (container: HTMLElement) =>
       element.getAttribute('aria-hidden') !== 'true',
   )
 
+const prefersReducedMotion = () =>
+  window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+const focusSiblingControl = (
+  event: ReactKeyboardEvent<Element>,
+  selector: string,
+  shouldClick = false,
+) => {
+  const navigationKeys = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End']
+
+  if (!navigationKeys.includes(event.key)) {
+    return
+  }
+
+  const parent = event.currentTarget.parentElement
+
+  if (!parent) {
+    return
+  }
+
+  const controls = Array.from(
+    parent.querySelectorAll<HTMLElement>(selector),
+  ).filter((control) => !control.hasAttribute('disabled'))
+  const currentIndex = controls.indexOf(event.currentTarget as HTMLElement)
+
+  if (currentIndex === -1) {
+    return
+  }
+
+  event.preventDefault()
+
+  const nextIndex =
+    event.key === 'Home'
+      ? 0
+      : event.key === 'End'
+        ? controls.length - 1
+        : event.key === 'ArrowLeft' || event.key === 'ArrowUp'
+          ? (currentIndex - 1 + controls.length) % controls.length
+          : (currentIndex + 1) % controls.length
+  const nextControl = controls[nextIndex]
+
+  nextControl?.focus()
+  if (shouldClick) {
+    nextControl?.click()
+  }
+}
+
 function App() {
   const [entries, setEntries] = useState<TrainingEntry[]>([])
   const [theme, setTheme] = useState<Theme>(getPreferredTheme)
@@ -392,11 +504,18 @@ function App() {
   const [editError, setEditError] = useState('')
   const [deleteEntryId, setDeleteEntryId] = useState<string | null>(null)
   const [deletedEntry, setDeletedEntry] = useState<TrainingEntry | null>(null)
+  const [importPreview, setImportPreview] = useState<ImportPreview | null>(null)
   const [selectedStatDate, setSelectedStatDate] = useState<string | null>(null)
+  const [selectedRunningTrendDate, setSelectedRunningTrendDate] = useState<
+    string | null
+  >(null)
   const [runningTrendMetric, setRunningTrendMetric] =
     useState<RunningTrendMetric>('distance')
   const [runningTrendAggregation, setRunningTrendAggregation] =
     useState<ChartAggregation>('week')
+  const [includeEmptyRunningPeriods, setIncludeEmptyRunningPeriods] =
+    useState(false)
+  const [showRunningMovingAverage, setShowRunningMovingAverage] = useState(true)
   const [chartRange, setChartRange] = useState<ChartRange>(30)
   const [chartAggregation, setChartAggregation] =
     useState<ChartAggregation>('day')
@@ -407,6 +526,8 @@ function App() {
   const editDateInputRef = useRef<HTMLInputElement | null>(null)
   const deleteModalRef = useRef<HTMLElement | null>(null)
   const deleteCancelButtonRef = useRef<HTMLButtonElement | null>(null)
+  const importModalRef = useRef<HTMLElement | null>(null)
+  const importCancelButtonRef = useRef<HTMLButtonElement | null>(null)
   const modalOpenerRef = useRef<HTMLElement | null>(null)
   const undoTimeoutRef = useRef<number | null>(null)
   const saveStatusTimeoutRef = useRef<number | null>(null)
@@ -429,7 +550,7 @@ function App() {
           throw new Error('Unable to load entries.')
         }
 
-        const validatedEntries = validateImportedEntries(await response.json())
+        const validatedEntries = validateTrainingLogFile(await response.json())
 
         if (typeof validatedEntries === 'string') {
           throw new Error(validatedEntries)
@@ -446,7 +567,13 @@ function App() {
   }, [])
 
   useEffect(() => {
-    const activeModal = editingId ? editModalRef.current : deleteModalRef.current
+    const activeModal = editingId
+      ? editModalRef.current
+      : deleteEntryId
+        ? deleteModalRef.current
+        : importPreview
+          ? importModalRef.current
+          : null
 
     if (!activeModal) {
       return undefined
@@ -454,14 +581,18 @@ function App() {
 
     if (editingId) {
       editDateInputRef.current?.focus()
-    } else {
+    } else if (deleteEntryId) {
       deleteCancelButtonRef.current?.focus()
+    } else {
+      importCancelButtonRef.current?.focus()
     }
 
     const handleModalKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         if (deleteEntryId) {
           setDeleteEntryId(null)
+        } else if (importPreview) {
+          setImportPreview(null)
         } else {
           setEditingId(null)
           setEditError('')
@@ -496,16 +627,16 @@ function App() {
 
     window.addEventListener('keydown', handleModalKeyDown)
     return () => window.removeEventListener('keydown', handleModalKeyDown)
-  }, [deleteEntryId, editingId])
+  }, [deleteEntryId, editingId, importPreview])
 
   useEffect(() => {
-    if (deleteEntryId || editingId) {
+    if (deleteEntryId || editingId || importPreview) {
       return
     }
 
     modalOpenerRef.current?.focus()
     modalOpenerRef.current = null
-  }, [deleteEntryId, editingId])
+  }, [deleteEntryId, editingId, importPreview])
 
   useEffect(
     () => () => {
@@ -678,75 +809,94 @@ function App() {
   }, [chartStats, visibleMetrics])
 
   const runningTrend = useMemo(() => {
-    const runningPeriods = Array.from(
-      summarizeEntries(entries)
-        .filter((entry) => entry.running)
-        .reduce(
-          (periods, entry) => {
-            const entryDate = parseEntryDate(entry.date)
-            const periodDate =
-              runningTrendAggregation === 'day'
-                ? entryDate
-                : runningTrendAggregation === 'week'
-                  ? getWeekStart(entryDate)
-                  : getMonthStart(entryDate)
-            const periodKey = dateKeyFromDate(periodDate)
-            const current = periods.get(periodKey) ?? {
-              date: periodKey,
-              distance: 0,
-              timedDistance: 0,
-              runTimeSeconds: 0,
-            }
-
-            current.distance = sumDistance(
-              current.distance,
-              entry.running?.distanceKm ?? 0,
-            )
-
-            if (entry.running?.time) {
-              current.timedDistance = sumDistance(
-                current.timedDistance,
-                entry.running.distanceKm,
-              )
-              current.runTimeSeconds += parseDurationSeconds(entry.running.time) ?? 0
-            }
-
-            periods.set(periodKey, current)
-            return periods
-          },
-          new Map<
-            string,
-            {
-              date: string
-              distance: number
-              timedDistance: number
-              runTimeSeconds: number
-            }
-          >(),
+    type RunningPeriod = {
+      date: string
+      distance: number
+      timedDistance: number
+      runTimeSeconds: number
+    }
+    const emptyRunningPeriod = (date: string): RunningPeriod => ({
+      date,
+      distance: 0,
+      timedDistance: 0,
+      runTimeSeconds: 0,
+    })
+    const periodsByDate = summarizeEntries(entries)
+      .filter((entry) => entry.running)
+      .reduce((periods, entry) => {
+        const periodDate = getTrendPeriodStart(
+          parseEntryDate(entry.date),
+          runningTrendAggregation,
         )
-        .values(),
-    ).sort((a, b) => a.date.localeCompare(b.date))
+        const periodKey = dateKeyFromDate(periodDate)
+        const current = periods.get(periodKey) ?? emptyRunningPeriod(periodKey)
+
+        current.distance = sumDistance(
+          current.distance,
+          entry.running?.distanceKm ?? 0,
+        )
+
+        if (entry.running?.time) {
+          current.timedDistance = sumDistance(
+            current.timedDistance,
+            entry.running.distanceKm,
+          )
+          current.runTimeSeconds += parseDurationSeconds(entry.running.time) ?? 0
+        }
+
+        periods.set(periodKey, current)
+        return periods
+      }, new Map<string, RunningPeriod>())
+    const populatedPeriods = Array.from(periodsByDate.values()).sort((a, b) =>
+      a.date.localeCompare(b.date),
+    )
+    const runningPeriods =
+      includeEmptyRunningPeriods && populatedPeriods.length > 0
+        ? (() => {
+            const filledPeriods: RunningPeriod[] = []
+            const endDate = parseEntryDate(populatedPeriods.at(-1)?.date ?? '')
+            let currentDate = parseEntryDate(populatedPeriods[0].date)
+
+            while (currentDate <= endDate) {
+              const periodKey = dateKeyFromDate(currentDate)
+              filledPeriods.push(
+                periodsByDate.get(periodKey) ?? emptyRunningPeriod(periodKey),
+              )
+              currentDate = getNextTrendPeriod(
+                currentDate,
+                runningTrendAggregation,
+              )
+            }
+
+            return filledPeriods
+          })()
+        : populatedPeriods
+
+    const chartPeriods =
+      runningTrendMetric === 'pace' && !includeEmptyRunningPeriods
+        ? runningPeriods.filter((period) => period.timedDistance > 0)
+        : runningPeriods
 
     const distanceMaxValue = Math.max(
-      ...runningPeriods.map((period) => period.distance),
+      ...chartPeriods.map((period) => period.distance),
       1,
     )
-    const paceValues = runningPeriods
+    const paceValues = chartPeriods
       .map((period) =>
         period.timedDistance > 0
           ? period.runTimeSeconds / period.timedDistance
           : null,
       )
       .filter((value): value is number => value !== null && Number.isFinite(value))
-    const totalDistance = runningPeriods.reduce(
+    const totalDistance = chartPeriods.reduce(
       (total, period) => sumDistance(total, period.distance),
       0,
     )
-    const totalTimedDistance = runningPeriods.reduce(
+    const totalTimedDistance = chartPeriods.reduce(
       (total, period) => sumDistance(total, period.timedDistance),
       0,
     )
-    const totalRunTimeSeconds = runningPeriods.reduce(
+    const totalRunTimeSeconds = chartPeriods.reduce(
       (total, period) => total + period.runTimeSeconds,
       0,
     )
@@ -755,15 +905,39 @@ function App() {
     const chartTop = 34
     const chartWidth = 688
     const chartHeight = 142
-    const denominator = Math.max(runningPeriods.length - 1, 1)
-    const points = runningPeriods.map<RunningTrendPoint>((period, index) => {
+    const denominator = Math.max(chartPeriods.length - 1, 1)
+    const movingAverageWindow = getMovingAverageWindow(runningTrendAggregation)
+    const points = chartPeriods.map<RunningTrendPoint>((period, index) => {
       const distance = period.distance
       const paceSeconds =
         period.timedDistance > 0
           ? period.runTimeSeconds / period.timedDistance
           : null
+      const movingAverageStart = Math.max(0, index - movingAverageWindow + 1)
+      const movingAveragePeriods = chartPeriods.slice(movingAverageStart, index + 1)
+      const movingAverageDistance =
+        movingAveragePeriods.reduce(
+          (total, movingAveragePeriod) =>
+            sumDistance(total, movingAveragePeriod.distance),
+          0,
+        ) / movingAveragePeriods.length
+      const movingAveragePaces = movingAveragePeriods
+        .map((movingAveragePeriod) =>
+          movingAveragePeriod.timedDistance > 0
+            ? movingAveragePeriod.runTimeSeconds / movingAveragePeriod.timedDistance
+            : null,
+        )
+        .filter(
+          (movingAveragePace): movingAveragePace is number =>
+            movingAveragePace !== null,
+        )
+      const movingAveragePace =
+        paceSeconds !== null && movingAveragePaces.length > 0
+          ? movingAveragePaces.reduce((total, pace) => total + pace, 0) /
+            movingAveragePaces.length
+          : null
       const x =
-        runningPeriods.length === 1
+        chartPeriods.length === 1
           ? chartLeft + chartWidth / 2
           : chartLeft + (index / denominator) * chartWidth
 
@@ -772,14 +946,26 @@ function App() {
         label:
           runningTrendAggregation === 'month'
             ? getMonthLabel(parseEntryDate(period.date))
-            : formatDate(period.date),
+            : formatChartDate(period.date),
         distance,
         paceSeconds,
+        movingAverageDistance,
+        movingAveragePaceSeconds: movingAveragePace,
         x,
         distanceY: chartTop + chartHeight - (distance / distanceMaxValue) * chartHeight,
         paceY:
           paceSeconds !== null
             ? chartTop + chartHeight - (paceSeconds / paceMaxValue) * chartHeight
+            : null,
+        movingAverageDistanceY:
+          chartTop +
+          chartHeight -
+          (movingAverageDistance / distanceMaxValue) * chartHeight,
+        movingAveragePaceY:
+          movingAveragePace !== null
+            ? chartTop +
+              chartHeight -
+              (movingAveragePace / paceMaxValue) * chartHeight
             : null,
       }
     })
@@ -806,17 +992,26 @@ function App() {
       points,
       distancePath: buildLinePath(points, (point) => point.distanceY),
       pacePath: buildLinePath(points, (point) => point.paceY),
+      movingAverageDistancePath: buildLinePath(
+        points,
+        (point) => point.movingAverageDistanceY,
+      ),
+      movingAveragePacePath: buildLinePath(
+        points,
+        (point) => point.movingAveragePaceY,
+      ),
+      movingAverageWindow,
       distanceScale: [distanceMaxValue, distanceMaxValue / 2, 0],
       paceScale: [paceMaxValue, paceMaxValue / 2, 0],
       dateLabels,
       averageDistance:
-        runningPeriods.length > 0 ? totalDistance / runningPeriods.length : 0,
+        chartPeriods.length > 0 ? totalDistance / chartPeriods.length : 0,
       averagePaceSeconds:
         totalTimedDistance > 0 ? totalRunTimeSeconds / totalTimedDistance : null,
       averageDistanceY:
         chartTop +
         chartHeight -
-        ((runningPeriods.length > 0 ? totalDistance / runningPeriods.length : 0) /
+        ((chartPeriods.length > 0 ? totalDistance / chartPeriods.length : 0) /
           distanceMaxValue) *
           chartHeight,
       averagePaceY:
@@ -827,7 +1022,12 @@ function App() {
               chartHeight
           : null,
     }
-  }, [entries, runningTrendAggregation])
+  }, [
+    entries,
+    includeEmptyRunningPeriods,
+    runningTrendAggregation,
+    runningTrendMetric,
+  ])
 
   const hasRunningTrendData = runningTrend.points.length > 0
   const hasRunningTrendMetricData = runningTrend.points.some((point) =>
@@ -835,13 +1035,39 @@ function App() {
       ? point.distance > 0
       : point.paceSeconds !== null,
   )
+  const runningTrendTargets = useMemo(() => {
+    if (runningTrend.points.length === 0) {
+      return []
+    }
+
+    return runningTrend.points.map((point, index) => {
+      const previousX = runningTrend.points[index - 1]?.x
+      const nextX = runningTrend.points[index + 1]?.x
+      const hitX = previousX === undefined ? 72 : (previousX + point.x) / 2
+      const hitRight = nextX === undefined ? 760 : (point.x + nextX) / 2
+
+      return {
+        ...point,
+        centerX: point.x,
+        hitX,
+        hitWidth: Math.max(1, hitRight - hitX),
+      }
+    })
+  }, [runningTrend.points])
+  const selectedRunningTrendPoint =
+    runningTrendTargets.find((point) => point.date === selectedRunningTrendDate) ??
+    null
 
   const periodTotals = useMemo(() => {
     const currentDate = parseEntryDate(today())
+    const thisYearStart = new Date(currentDate.getFullYear(), 0, 1)
+    const lastYearStart = new Date(currentDate.getFullYear() - 1, 0, 1)
 
     return {
       week: getTotalsSince(entries, getWeekStart(currentDate)),
       month: getTotalsSince(entries, getMonthStart(currentDate)),
+      year: getTotalsSince(entries, thisYearStart),
+      lastYear: getTotalsBetween(entries, lastYearStart, thisYearStart),
       all: getTotalsSince(entries, new Date(0)),
     }
   }, [entries])
@@ -851,12 +1077,17 @@ function App() {
     [entries],
   )
 
-  const saveEntries = async (nextEntries: TrainingEntry[]) => {
+  const saveEntries = async (
+    nextEntries: TrainingEntry[],
+    options: SaveEntriesOptions = {},
+  ) => {
     const summarizedEntries = summarizeEntries(nextEntries)
     setEntries(summarizedEntries)
     setSaveStatus({
       type: 'saving',
-      message: 'Saving data/training-log.json...',
+      message: options.backupReason
+        ? 'Creating backup and saving data/training-log.json...'
+        : 'Saving data/training-log.json...',
     })
 
     if (saveStatusTimeoutRef.current !== null) {
@@ -867,7 +1098,12 @@ function App() {
     try {
       const response = await fetch(entriesApiPath, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(options.backupReason
+            ? { 'X-Training-Log-Backup-Reason': options.backupReason }
+            : {}),
+        },
         body: JSON.stringify(summarizedEntries),
       })
 
@@ -1061,7 +1297,9 @@ function App() {
   const confirmDeleteEntry = (id: string) => {
     const deletedEntryToRestore = entries.find((entry) => entry.id === id)
 
-    void saveEntries(entries.filter((entry) => entry.id !== id))
+    void saveEntries(entries.filter((entry) => entry.id !== id), {
+      backupReason: 'delete',
+    })
     if (editingId === id) {
       cancelEdit()
     }
@@ -1083,9 +1321,12 @@ function App() {
   }
 
   const exportEntries = () => {
-    const backup = new Blob([`${JSON.stringify(entries, null, 2)}\n`], {
+    const backup = new Blob(
+      [`${JSON.stringify(createTrainingLogFile(entries), null, 2)}\n`],
+      {
       type: 'application/json',
-    })
+      },
+    )
     const backupUrl = URL.createObjectURL(backup)
     const downloadLink = document.createElement('a')
 
@@ -1108,7 +1349,7 @@ function App() {
       const importedEntries =
         file.name.toLowerCase().endsWith('.csv') || file.type === 'text/csv'
           ? parseCsvEntries(fileText)
-          : validateImportedEntries(JSON.parse(fileText) as unknown)
+          : validateTrainingLogFile(JSON.parse(fileText) as unknown)
 
       if (typeof importedEntries === 'string') {
         setSaveStatus({
@@ -1118,7 +1359,10 @@ function App() {
         return
       }
 
-      void saveEntries([...importedEntries, ...entries])
+      setImportPreview({
+        fileName: file.name,
+        rows: buildImportPreviewRows(entries, importedEntries),
+      })
     } catch (importError) {
       setSaveStatus({
         type: 'error',
@@ -1130,6 +1374,28 @@ function App() {
     }
   }
 
+  const confirmImport = () => {
+    if (!importPreview) {
+      return
+    }
+
+    const entriesToImport = importPreview.rows
+      .filter((row) => row.action !== 'skip')
+      .map((row) => row.entry)
+
+    if (entriesToImport.length === 0) {
+      setImportPreview(null)
+      setSaveStatus({
+        type: 'error',
+        message: 'Import contains only duplicate rows. Nothing was imported.',
+      })
+      return
+    }
+
+    void saveEntries([...entriesToImport, ...entries], { backupReason: 'import' })
+    setImportPreview(null)
+  }
+
   const scrollToLogDate = (date: string) => {
     const row = logRowRefs.current[date]
 
@@ -1137,7 +1403,10 @@ function App() {
       return
     }
 
-    row.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    row.scrollIntoView({
+      behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+      block: 'center',
+    })
     setHighlightedLogDate(date)
 
     if (highlightTimeoutRef.current !== null) {
@@ -1156,6 +1425,17 @@ function App() {
   const entryToEdit = editingId
     ? entries.find((entry) => entry.id === editingId)
     : undefined
+  const importPreviewCounts = importPreview
+    ? importPreview.rows.reduce(
+        (counts, row) => ({
+          ...counts,
+          [row.action]: counts[row.action] + 1,
+        }),
+        { add: 0, merge: 0, skip: 0 },
+      )
+    : { add: 0, merge: 0, skip: 0 }
+  const importRowsToWrite =
+    importPreviewCounts.add + importPreviewCounts.merge
 
   return (
     <main className="app-shell">
@@ -1166,15 +1446,6 @@ function App() {
           <p>
             {entries.length} saved {entries.length === 1 ? 'entry' : 'entries'}
           </p>
-
-          <button
-            type="button"
-            className="export-button"
-            onClick={exportEntries}
-            disabled={entries.length === 0}
-          >
-            Export JSON
-          </button>
 
           <button
             type="button"
@@ -1191,6 +1462,15 @@ function App() {
             accept="application/json,text/csv,.json,.csv"
             onChange={importEntries}
           />
+
+          <button
+            type="button"
+            className="export-button"
+            onClick={exportEntries}
+            disabled={entries.length === 0}
+          >
+            Export JSON
+          </button>
 
           <div className="theme-switch" aria-label="Theme">
             <button
@@ -1331,6 +1611,8 @@ function App() {
         {[
           { label: 'This Week', totals: periodTotals.week },
           { label: 'This Month', totals: periodTotals.month },
+          { label: 'This Year', totals: periodTotals.year },
+          { label: 'Last Year', totals: periodTotals.lastYear },
           { label: 'Total', totals: periodTotals.all },
         ].map((period) => (
           <article className="totals-card" key={period.label}>
@@ -1388,6 +1670,9 @@ function App() {
                     chartAggregation === aggregation.value ? 'active' : ''
                   }
                   key={aggregation.value}
+                  onKeyDown={(event) =>
+                    focusSiblingControl(event, 'button', true)
+                  }
                   onClick={() => {
                     setChartAggregation(aggregation.value)
                     setSelectedStatDate(null)
@@ -1408,6 +1693,9 @@ function App() {
                   aria-pressed={chartRange === range}
                   className={chartRange === range ? 'active' : ''}
                   key={range}
+                  onKeyDown={(event) =>
+                    focusSiblingControl(event, 'button', true)
+                  }
                   onClick={() => {
                     setChartRange(range)
                     setSelectedStatDate(null)
@@ -1487,12 +1775,25 @@ function App() {
                 className="chart-hit-area"
                 key={stat.date}
                 tabIndex={0}
+                aria-label={`${stat.tooltipTitle}: ${formatStatValue(
+                  stat.distance,
+                  'km',
+                )}, ${formatDurationSeconds(stat.runTimeSeconds)}, ${
+                  stat.distance > 0
+                    ? `${formatDurationSeconds(
+                        Math.round(stat.runTimeSeconds / stat.distance),
+                      )} per km`
+                    : 'pace not available'
+                }`}
                 x={stat.x}
                 y="40"
                 width={stat.width}
                 height="136"
                 onBlur={() => setSelectedStatDate(null)}
                 onFocus={() => setSelectedStatDate(stat.date)}
+                onKeyDown={(event) =>
+                  focusSiblingControl(event, '.chart-hit-area')
+                }
                 onMouseEnter={() => setSelectedStatDate(stat.date)}
                 onMouseLeave={() => setSelectedStatDate(null)}
               />
@@ -1538,6 +1839,9 @@ function App() {
                     <button
                       type="button"
                       aria-pressed={visibleMetrics[metric.key]}
+                      onKeyDown={(event) =>
+                        focusSiblingControl(event, 'button')
+                      }
                       onClick={() => toggleMetric(metric.key)}
                     >
                       <span className={`legend-swatch ${metric.className}`} />
@@ -1613,7 +1917,13 @@ function App() {
                   aria-pressed={runningTrendMetric === metric.value}
                   className={runningTrendMetric === metric.value ? 'active' : ''}
                   key={metric.value}
-                  onClick={() => setRunningTrendMetric(metric.value)}
+                  onKeyDown={(event) =>
+                    focusSiblingControl(event, 'button', true)
+                  }
+                  onClick={() => {
+                    setSelectedRunningTrendDate(null)
+                    setRunningTrendMetric(metric.value)
+                  }}
                 >
                   {metric.label}
                 </button>
@@ -1632,13 +1942,43 @@ function App() {
                     runningTrendAggregation === aggregation.value ? 'active' : ''
                   }
                   key={aggregation.value}
-                  onClick={() => setRunningTrendAggregation(aggregation.value)}
+                  onKeyDown={(event) =>
+                    focusSiblingControl(event, 'button', true)
+                  }
+                  onClick={() => {
+                    setSelectedRunningTrendDate(null)
+                    setRunningTrendAggregation(aggregation.value)
+                  }}
                 >
                   {aggregation.label}
                 </button>
               ))}
             </div>
           </div>
+
+          <label className="chart-checkbox-control">
+            <input
+              type="checkbox"
+              checked={includeEmptyRunningPeriods}
+              onChange={(event) => {
+                setSelectedRunningTrendDate(null)
+                setIncludeEmptyRunningPeriods(event.target.checked)
+              }}
+            />
+            <span>Empty periods</span>
+          </label>
+
+          <label className="chart-checkbox-control">
+            <input
+              type="checkbox"
+              checked={showRunningMovingAverage}
+              onChange={(event) => {
+                setSelectedRunningTrendDate(null)
+                setShowRunningMovingAverage(event.target.checked)
+              }}
+            />
+            <span>Moving avg</span>
+          </label>
         </div>
       </div>
       <section className="stats-panel" aria-labelledby="running-trend-title">
@@ -1698,13 +2038,60 @@ function App() {
                     runningTrendMetric === 'distance'
                       ? 'trend-distance-line'
                       : 'trend-pace-line'
-                  }`}
+                  } ${showRunningMovingAverage ? 'trend-raw-line-muted' : ''}`}
                   d={
                     runningTrendMetric === 'distance'
                       ? runningTrend.distancePath
                       : runningTrend.pacePath
                   }
                 />
+
+                {showRunningMovingAverage && (
+                  <path
+                    className={`trend-line trend-moving-average-line ${
+                      runningTrendMetric === 'distance'
+                        ? 'trend-distance-line'
+                        : 'trend-pace-line'
+                    }`}
+                    d={
+                      runningTrendMetric === 'distance'
+                        ? runningTrend.movingAverageDistancePath
+                        : runningTrend.movingAveragePacePath
+                    }
+                  />
+                )}
+
+                {runningTrendTargets.map((point) => (
+                  <rect
+                    className="chart-hit-area"
+                    key={`running-hit-${point.date}`}
+                    tabIndex={0}
+                    aria-label={`${
+                      runningTrendAggregation === 'week'
+                        ? `Week of ${point.label}`
+                        : point.label
+                    }: ${formatStatValue(point.distance, 'km')}, pace ${
+                      point.paceSeconds !== null
+                        ? formatPaceSeconds(point.paceSeconds)
+                        : 'not available'
+                    }`}
+                    x={point.hitX}
+                    y="34"
+                    width={point.hitWidth}
+                    height="142"
+                    onBlur={() => setSelectedRunningTrendDate(null)}
+                    onFocus={() => setSelectedRunningTrendDate(point.date)}
+                    onKeyDown={(event) =>
+                      focusSiblingControl(event, '.chart-hit-area')
+                    }
+                    onMouseEnter={() => setSelectedRunningTrendDate(point.date)}
+                    onMouseLeave={(event) => {
+                      if (document.activeElement !== event.currentTarget) {
+                        setSelectedRunningTrendDate(null)
+                      }
+                    }}
+                  />
+                ))}
 
                 {runningTrend.dateLabels.map((point) => (
                   <Fragment key={`trend-label-${point.date}`}>
@@ -1735,6 +2122,57 @@ function App() {
                   : 'Add running distance and time above. Saved running trends will appear here.'}
               </p>
             </div>
+          )}
+
+          {selectedRunningTrendPoint && (
+            <aside
+              className="chart-tooltip running-trend-tooltip"
+              style={{
+                left: `${Math.min(
+                  74,
+                  Math.max(10, (selectedRunningTrendPoint.centerX / 800) * 100),
+                )}%`,
+              }}
+            >
+              <h3>
+                {runningTrendAggregation === 'week'
+                  ? `Week of ${selectedRunningTrendPoint.label}`
+                  : selectedRunningTrendPoint.label}
+              </h3>
+              <dl>
+                <div>
+                  <dt>Distance</dt>
+                  <dd>
+                    {formatStatValue(selectedRunningTrendPoint.distance, 'km')}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Pace</dt>
+                  <dd>
+                    {selectedRunningTrendPoint.paceSeconds !== null
+                      ? formatPaceSeconds(selectedRunningTrendPoint.paceSeconds)
+                      : '-'}
+                  </dd>
+                </div>
+                {showRunningMovingAverage && (
+                  <div>
+                    <dt>Moving avg</dt>
+                    <dd>
+                      {runningTrendMetric === 'distance'
+                        ? formatStatValue(
+                            selectedRunningTrendPoint.movingAverageDistance,
+                            'km',
+                          )
+                        : selectedRunningTrendPoint.movingAveragePaceSeconds !== null
+                          ? formatPaceSeconds(
+                              selectedRunningTrendPoint.movingAveragePaceSeconds,
+                            )
+                          : '-'}
+                    </dd>
+                  </div>
+                )}
+              </dl>
+            </aside>
           )}
 
           <dl className="stats-legend trend-legend">
@@ -1796,6 +2234,28 @@ function App() {
                   : '-'}
               </dd>
             </div>
+            {showRunningMovingAverage && (
+              <div>
+                <dt>
+                  <span
+                    className={`legend-swatch ${
+                      runningTrendMetric === 'distance'
+                        ? 'trend-distance-swatch'
+                        : 'trend-pace-swatch'
+                    }`}
+                  />
+                  Moving avg
+                </dt>
+                <dd>
+                  {runningTrend.movingAverageWindow}
+                  {runningTrendAggregation === 'day'
+                    ? 'd'
+                    : runningTrendAggregation === 'week'
+                      ? 'w'
+                      : 'mo'}
+                </dd>
+              </div>
+            )}
           </dl>
         </div>
       </section>
@@ -1807,7 +2267,6 @@ function App() {
             <table className="entry-table">
               <thead>
                 <tr>
-                  <th scope="col">Week day</th>
                   <th scope="col">Date</th>
                   <th className="numeric" scope="col">Distance</th>
                   <th className="numeric" scope="col">Run time</th>
@@ -1832,7 +2291,6 @@ function App() {
                         logRowRefs.current[entry.date] = element
                       }}
                     >
-                      <td>{formatWeekday(entry.date)}</td>
                       <td>
                         <time dateTime={entry.date}>{formatDate(entry.date)}</time>
                       </td>
@@ -2005,6 +2463,111 @@ function App() {
                 <button type="submit">Save</button>
               </div>
             </form>
+          </section>
+        </div>
+      )}
+
+      {importPreview && (
+        <div
+          className="modal-backdrop"
+          role="presentation"
+          onMouseDown={() => setImportPreview(null)}
+        >
+          <section
+            aria-labelledby="import-title"
+            aria-modal="true"
+            className="modal import-modal"
+            role="dialog"
+            ref={importModalRef}
+            tabIndex={-1}
+            onMouseDown={(event) => event.stopPropagation()}
+          >
+            <div>
+              <h2 id="import-title">Preview Import</h2>
+              <p>
+                {importPreview.fileName}: {importPreviewCounts.add} add,{' '}
+                {importPreviewCounts.merge} merge, {importPreviewCounts.skip} skip.
+              </p>
+            </div>
+
+            <div className="import-preview-summary" aria-label="Import summary">
+              <span className="import-action add">Add {importPreviewCounts.add}</span>
+              <span className="import-action merge">
+                Merge {importPreviewCounts.merge}
+              </span>
+              <span className="import-action skip">
+                Skip {importPreviewCounts.skip}
+              </span>
+            </div>
+
+            <div className="import-preview-table-wrap">
+              <table className="import-preview-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Action</th>
+                    <th scope="col">Date</th>
+                    <th className="numeric" scope="col">Distance</th>
+                    <th className="numeric" scope="col">Run time</th>
+                    {exerciseTypes.map((exercise) => (
+                      <th className="numeric" key={exercise.key} scope="col">
+                        {exercise.label}
+                      </th>
+                    ))}
+                    <th scope="col">Notes</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {importPreview.rows.map((row, index) => (
+                    <tr key={`${row.entry.date}-${row.action}-${index}`}>
+                      <td>
+                        <span className={`import-action ${row.action}`}>
+                          {row.action}
+                        </span>
+                      </td>
+                      <td>
+                        <time dateTime={row.entry.date}>
+                          {formatDate(row.entry.date)}
+                        </time>
+                      </td>
+                      <td className="numeric">
+                        {row.entry.running
+                          ? `${row.entry.running.distanceKm.toLocaleString()} km`
+                          : ''}
+                      </td>
+                      <td className="numeric">{row.entry.running?.time ?? ''}</td>
+                      {exerciseTypes.map((exercise) => (
+                        <td className="numeric" key={exercise.key}>
+                          {getExerciseValue(row.entry, exercise.key)
+                            ? getExerciseValue(
+                                row.entry,
+                                exercise.key,
+                              ).toLocaleString()
+                            : ''}
+                        </td>
+                      ))}
+                      <td className="note-cell">{row.entry.notes ?? ''}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="modal-actions">
+              <button
+                type="button"
+                ref={importCancelButtonRef}
+                onClick={() => setImportPreview(null)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={confirmImport}
+                disabled={importRowsToWrite === 0}
+              >
+                Import {importRowsToWrite}
+              </button>
+            </div>
           </section>
         </div>
       )}

@@ -9,6 +9,20 @@ export type TrainingEntry = {
   notes?: string
 }
 
+export const trainingLogSchemaVersion = 1
+
+export type TrainingLogFile = {
+  schemaVersion: typeof trainingLogSchemaVersion
+  entries: TrainingEntry[]
+}
+
+export type ImportPreviewAction = 'add' | 'merge' | 'skip'
+
+export type ImportPreviewRow = {
+  action: ImportPreviewAction
+  entry: TrainingEntry
+}
+
 export type ExerciseType = {
   key: string
   label: string
@@ -374,6 +388,26 @@ export const validateImportedEntries = (
   })
 }
 
+export const validateTrainingLogFile = (value: unknown): TrainingEntry[] | string => {
+  if (Array.isArray(value)) {
+    return validateImportedEntries(value)
+  }
+
+  if (!isRecord(value)) {
+    return 'Training log file must contain a schemaVersion and entries.'
+  }
+
+  if (value.schemaVersion !== trainingLogSchemaVersion) {
+    return `Unsupported training log schema version. Expected ${trainingLogSchemaVersion}.`
+  }
+
+  if (!Array.isArray(value.entries)) {
+    return 'Training log file entries must be an array.'
+  }
+
+  return validateImportedEntries(value.entries)
+}
+
 export const normalizeEntry = (entry: TrainingEntry): TrainingEntry => {
   const exercises = getEntryExercises(entry)
   const normalizedEntry: TrainingEntry = {
@@ -395,6 +429,64 @@ export const normalizeEntry = (entry: TrainingEntry): TrainingEntry => {
 
   return normalizedEntry
 }
+
+const getDuplicateKey = (entry: TrainingEntry) => {
+  const normalizedEntry = normalizeEntry(entry)
+  const exerciseKey = Object.entries(getEntryExercises(normalizedEntry))
+    .sort(([firstKey], [secondKey]) => firstKey.localeCompare(secondKey))
+    .map(([exerciseKey, value]) => `${exerciseKey}:${value}`)
+    .join(',')
+
+  return [
+    normalizedEntry.date,
+    normalizedEntry.running?.distanceKm ?? '',
+    normalizedEntry.running?.time ?? '',
+    exerciseKey,
+    normalizedEntry.notes ?? '',
+  ].join('|')
+}
+
+export const buildImportPreviewRows = (
+  existingEntries: TrainingEntry[],
+  importedEntries: TrainingEntry[],
+) => {
+  const seenDuplicateKeys = new Set<string>()
+  const seenDates = new Set<string>()
+
+  existingEntries.forEach((entry) => {
+    seenDuplicateKeys.add(getDuplicateKey(entry))
+    seenDates.add(entry.date)
+  })
+
+  return importedEntries.map<ImportPreviewRow>((entry) => {
+    const normalizedEntry = normalizeEntry(entry)
+    const duplicateKey = getDuplicateKey(entry)
+
+    if (seenDuplicateKeys.has(duplicateKey)) {
+      return {
+        action: 'skip',
+        entry: normalizedEntry,
+      }
+    }
+
+    const action = seenDates.has(normalizedEntry.date) ? 'merge' : 'add'
+    seenDuplicateKeys.add(duplicateKey)
+    seenDates.add(normalizedEntry.date)
+
+    return {
+      action,
+      entry: normalizedEntry,
+    }
+  })
+}
+
+export const findDuplicateImportEntries = (
+  existingEntries: TrainingEntry[],
+  importedEntries: TrainingEntry[],
+) =>
+  buildImportPreviewRows(existingEntries, importedEntries)
+    .filter((row) => row.action === 'skip')
+    .map((row) => row.entry)
 
 export const summarizeEntries = (sourceEntries: TrainingEntry[]) => {
   const entriesByDate = new Map<string, TrainingEntry>()
@@ -448,3 +540,10 @@ export const summarizeEntries = (sourceEntries: TrainingEntry[]) => {
 
   return Array.from(entriesByDate.values())
 }
+
+export const createTrainingLogFile = (
+  sourceEntries: TrainingEntry[],
+): TrainingLogFile => ({
+  schemaVersion: trainingLogSchemaVersion,
+  entries: summarizeEntries(sourceEntries),
+})
