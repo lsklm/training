@@ -20,6 +20,15 @@ export type PersonalBest = {
   date: string
 }
 
+export type GoalSettings = {
+  exercises: Record<string, number>
+  runBenchmark: {
+    distanceKm: number
+    distanceToleranceKm: number
+    time: string
+  }
+}
+
 export type Theme = 'light' | 'dark'
 export type PersonalBestMode = 'set' | 'total'
 export type ChartRange = 7 | 30 | 90

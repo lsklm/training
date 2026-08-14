@@ -27,9 +27,14 @@ import type {
   PersonalBestMode,
   RunningTrendMetric,
   Theme,
+  GoalSettings,
 } from './appTypes.js'
 import { formatDate, formatPace, formatStatValue, today } from './formatters.js'
-import { hasEntryGoalHit } from './goals.js'
+import {
+  defaultTrainingGoals,
+  hasEntryGoalHit,
+  syncTrainingGoals,
+} from './goals.js'
 import { useEntries } from './hooks/useEntries.js'
 import { useEntryForm } from './hooks/useEntryForm.js'
 import { useModals } from './hooks/useModals.js'
@@ -49,6 +54,7 @@ import './App.css'
 
 const themeStorageKey = 'training-log:theme'
 const exerciseSettingsStorageKey = 'training-log:exercise-types'
+const goalSettingsStorageKey = 'training-log:goal-settings'
 
 const syncExerciseTypes = (nextExerciseTypes: ExerciseType[]) => {
   exerciseTypes.splice(0, exerciseTypes.length, ...nextExerciseTypes)
@@ -97,6 +103,63 @@ const getStoredExerciseTypes = () => {
     return validatedExerciseTypes
   } catch {
     return defaultExerciseTypes
+  }
+}
+
+const isGoalSettings = (value: unknown): value is GoalSettings => {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return false
+  }
+
+  const candidate = value as {
+    exercises?: unknown
+    runBenchmark?: unknown
+  }
+  const runBenchmark = candidate.runBenchmark as
+    | Record<string, unknown>
+    | undefined
+
+  return (
+    typeof candidate.exercises === 'object' &&
+    candidate.exercises !== null &&
+    !Array.isArray(candidate.exercises) &&
+    typeof runBenchmark === 'object' &&
+    runBenchmark !== null &&
+    typeof runBenchmark.distanceKm === 'number' &&
+    Number.isFinite(runBenchmark.distanceKm) &&
+    typeof runBenchmark.distanceToleranceKm === 'number' &&
+    Number.isFinite(runBenchmark.distanceToleranceKm) &&
+    typeof runBenchmark.time === 'string'
+  )
+}
+
+const getStoredGoalSettings = () => {
+  try {
+    const storedGoalSettings = JSON.parse(
+      window.localStorage.getItem(goalSettingsStorageKey) ?? 'null',
+    ) as unknown
+
+    if (!isGoalSettings(storedGoalSettings)) {
+      return defaultTrainingGoals
+    }
+
+    return {
+      exercises: Object.fromEntries(
+        Object.entries(storedGoalSettings.exercises).flatMap(([key, value]) =>
+          typeof value === 'number' && Number.isFinite(value) && value >= 0
+            ? [[key, value]]
+            : [],
+        ),
+      ),
+      runBenchmark: {
+        distanceKm: storedGoalSettings.runBenchmark.distanceKm,
+        distanceToleranceKm:
+          storedGoalSettings.runBenchmark.distanceToleranceKm,
+        time: storedGoalSettings.runBenchmark.time,
+      },
+    }
+  } catch {
+    return defaultTrainingGoals
   }
 }
 
@@ -322,6 +385,11 @@ function App() {
     syncExerciseTypes(storedExerciseTypes)
     return storedExerciseTypes
   })
+  const [goalSettings, setGoalSettings] = useState<GoalSettings>(() => {
+    const storedGoalSettings = getStoredGoalSettings()
+    syncTrainingGoals(storedGoalSettings)
+    return storedGoalSettings
+  })
   const [selectedStatDate, setSelectedStatDate] = useState<string | null>(null)
   const [selectedRunningTrendDate, setSelectedRunningTrendDate] = useState<
     string | null
@@ -459,10 +527,19 @@ function App() {
       )
 
       return showOnlyGoalRows
-        ? dateFilteredEntries.filter((entry) => hasEntryGoalHit(entry))
+        ? dateFilteredEntries.filter((entry) =>
+            hasEntryGoalHit(entry, configuredExerciseTypes, goalSettings),
+          )
         : dateFilteredEntries
     },
-    [logEndDate, logStartDate, showOnlyGoalRows, sortedEntries],
+    [
+      configuredExerciseTypes,
+      goalSettings,
+      logEndDate,
+      logStartDate,
+      showOnlyGoalRows,
+      sortedEntries,
+    ],
   )
 
   const summaryChartData = useMemo(
@@ -565,6 +642,15 @@ function App() {
       JSON.stringify(nextExerciseTypes),
     )
     setConfiguredExerciseTypes(nextExerciseTypes)
+  }
+
+  const saveGoalSettings = (nextGoalSettings: GoalSettings) => {
+    syncTrainingGoals(nextGoalSettings)
+    window.localStorage.setItem(
+      goalSettingsStorageKey,
+      JSON.stringify(nextGoalSettings),
+    )
+    setGoalSettings(nextGoalSettings)
   }
 
   const startAdmin = () => {
@@ -697,6 +783,7 @@ function App() {
         entries={visibleLogEntries}
         totalEntryCount={sortedEntries.length}
         showOnlyGoalRows={showOnlyGoalRows}
+        goalSettings={goalSettings}
         logStartDate={logStartDate}
         logEndDate={logEndDate}
         highlightedLogDate={highlightedLogDate}
@@ -726,10 +813,12 @@ function App() {
       {adminOpen && (
         <AdminSettingsModal
           exerciseTypes={configuredExerciseTypes}
+          goalSettings={goalSettings}
           adminModalRef={adminModalRef}
           adminCloseButtonRef={adminCloseButtonRef}
           closeAdmin={closeAdmin}
           saveExerciseTypes={saveExerciseTypes}
+          saveGoalSettings={saveGoalSettings}
         />
       )}
 

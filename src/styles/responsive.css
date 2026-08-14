@@ -124,7 +124,9 @@
   }
 
   .admin-exercise-row,
-  .admin-add-exercise {
+  .admin-add-exercise,
+  .admin-run-goals,
+  .admin-exercise-goals {
     grid-template-columns: 1fr;
   }
 

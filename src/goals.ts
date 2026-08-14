@@ -4,9 +4,10 @@ import {
   getExerciseSets,
   parseDurationSeconds,
 } from './trainingData.js'
-import type { TrainingEntry } from './trainingData.js'
+import type { ExerciseType, TrainingEntry } from './trainingData.js'
+import type { GoalSettings } from './appTypes.js'
 
-export const trainingGoals = {
+export const defaultTrainingGoals: GoalSettings = {
   exercises: {
     pushUps: 70,
     crunches: 71,
@@ -19,41 +20,68 @@ export const trainingGoals = {
   },
 }
 
-const trainingGoalPaceSeconds = (() => {
-  const benchmarkSeconds = parseDurationSeconds(trainingGoals.runBenchmark.time)
+export const trainingGoals: GoalSettings = {
+  exercises: { ...defaultTrainingGoals.exercises },
+  runBenchmark: { ...defaultTrainingGoals.runBenchmark },
+}
+
+export const syncTrainingGoals = (nextGoals: GoalSettings) => {
+  trainingGoals.exercises = { ...nextGoals.exercises }
+  trainingGoals.runBenchmark = { ...nextGoals.runBenchmark }
+}
+
+const getTrainingGoalPaceSeconds = (sourceGoals: GoalSettings) => {
+  const benchmarkSeconds = parseDurationSeconds(sourceGoals.runBenchmark.time)
 
   return benchmarkSeconds === null
     ? null
-    : Math.round(benchmarkSeconds / trainingGoals.runBenchmark.distanceKm)
-})()
+    : Math.round(benchmarkSeconds / sourceGoals.runBenchmark.distanceKm)
+}
 
-export const isGoalPace = (running: TrainingEntry['running']) => {
+export const isGoalPace = (
+  running: TrainingEntry['running'],
+  sourceGoals: GoalSettings = trainingGoals,
+) => {
+  const trainingGoalPaceSeconds = getTrainingGoalPaceSeconds(sourceGoals)
+
   if (!running?.time || trainingGoalPaceSeconds === null) {
     return false
   }
 
   const paceSeconds = calculatePaceSeconds(running.distanceKm, running.time)
   const distanceDelta = Math.abs(
-    running.distanceKm - trainingGoals.runBenchmark.distanceKm,
+    running.distanceKm - sourceGoals.runBenchmark.distanceKm,
   )
 
   return (
     paceSeconds !== null &&
-    distanceDelta <= trainingGoals.runBenchmark.distanceToleranceKm &&
+    distanceDelta <= sourceGoals.runBenchmark.distanceToleranceKm &&
     paceSeconds <= trainingGoalPaceSeconds
   )
 }
 
-export const getExerciseGoal = (exerciseKey: string) =>
-  trainingGoals.exercises[exerciseKey as keyof typeof trainingGoals.exercises]
+export const getExerciseGoal = (
+  exerciseKey: string,
+  sourceGoals: GoalSettings = trainingGoals,
+) => sourceGoals.exercises[exerciseKey]
 
-export const isExerciseGoal = (entry: TrainingEntry, exerciseKey: string) => {
-  const exerciseGoal = getExerciseGoal(exerciseKey)
+export const isExerciseGoal = (
+  entry: TrainingEntry,
+  exerciseKey: string,
+  sourceGoals: GoalSettings = trainingGoals,
+) => {
+  const exerciseGoal = getExerciseGoal(exerciseKey, sourceGoals)
   const bestExerciseSet = Math.max(...(getExerciseSets(entry, exerciseKey) ?? []), 0)
 
   return exerciseGoal !== undefined && bestExerciseSet >= exerciseGoal
 }
 
-export const hasEntryGoalHit = (entry: TrainingEntry) =>
-  isGoalPace(entry.running) ||
-  exerciseTypes.some((exercise) => isExerciseGoal(entry, exercise.key))
+export const hasEntryGoalHit = (
+  entry: TrainingEntry,
+  sourceExerciseTypes: ExerciseType[] = exerciseTypes,
+  sourceGoals: GoalSettings = trainingGoals,
+) =>
+  isGoalPace(entry.running, sourceGoals) ||
+  sourceExerciseTypes.some((exercise) =>
+    isExerciseGoal(entry, exercise.key, sourceGoals),
+  )

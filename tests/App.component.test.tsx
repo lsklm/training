@@ -401,3 +401,36 @@ test('admin can add, edit, and remove exercise fields', async () => {
     /Squats/,
   )
 })
+
+test('admin can update exercise goal targets', async () => {
+  const user = userEvent.setup()
+  await renderApp([
+    {
+      id: 'pullup-goal-after-settings',
+      date: '2026-08-13',
+      exercises: {
+        pullUps: { total: 8, sets: [8] },
+      },
+    },
+  ])
+
+  await user.click(screen.getByRole('button', { name: /^Goals$/i }))
+  await screen.findByText(/No entries match these log filters/i)
+
+  await user.click(screen.getByRole('button', { name: /Open admin settings/i }))
+  const adminDialog = await screen.findByRole('dialog', { name: /Admin/i })
+
+  const pullUpsGoalInput = within(adminDialog).getByLabelText(/Pull-ups goal/i)
+  await user.clear(pullUpsGoalInput)
+  await user.type(pullUpsGoalInput, '8')
+  await user.click(within(adminDialog).getByRole('button', { name: /Save/i }))
+
+  await waitFor(() => {
+    assert.equal(getEntryRows().length, 1)
+  })
+  assert.match(getEntryRows()[0].textContent ?? '', /13 Aug 2026/)
+  assert.match(
+    window.localStorage.getItem('training-log:goal-settings') ?? '',
+    /"pullUps":8/,
+  )
+})

@@ -170,8 +170,19 @@
 
 .admin-settings-form {
   display: grid;
-  gap: 16px;
+  gap: 18px;
   margin-top: 18px;
+}
+
+.admin-settings-section {
+  display: grid;
+  gap: 12px;
+}
+
+.admin-settings-section h3 {
+  color: var(--text-h);
+  font-size: 13px;
+  margin: 0;
 }
 
 .admin-exercise-list {
@@ -221,6 +232,17 @@
   grid-template-columns: minmax(180px, 1fr) auto;
   align-items: end;
   gap: 10px;
+}
+
+.admin-run-goals,
+.admin-exercise-goals {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.admin-exercise-goals {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .admin-settings-form > p[role='alert'] {

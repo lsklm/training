@@ -4,6 +4,7 @@ import type {
 } from 'react'
 import { exerciseTypes, getExerciseSets, getExerciseValue } from '../trainingData.js'
 import type { TrainingEntry } from '../trainingData.js'
+import type { GoalSettings } from '../appTypes.js'
 import {
   formatDate,
   formatExerciseSets,
@@ -15,6 +16,7 @@ type LogSectionProps = {
   entries: TrainingEntry[]
   totalEntryCount: number
   showOnlyGoalRows: boolean
+  goalSettings: GoalSettings
   logStartDate: string
   logEndDate: string
   highlightedLogDate: string | null
@@ -35,6 +37,7 @@ export function LogSection({
   entries,
   totalEntryCount,
   showOnlyGoalRows,
+  goalSettings,
   logStartDate,
   logEndDate,
   highlightedLogDate,
@@ -134,7 +137,10 @@ export function LogSection({
               </thead>
               <tbody>
                 {entries.map((entry) => {
-                  const isRunningGoalHit = isGoalPace(entry.running)
+                  const isRunningGoalHit = isGoalPace(
+                    entry.running,
+                    goalSettings,
+                  )
 
                   return (
                     <tr
@@ -182,6 +188,7 @@ export function LogSection({
                         const isExerciseGoalHit = isExerciseGoal(
                           entry,
                           exercise.key,
+                          goalSettings,
                         )
 
                         return (
