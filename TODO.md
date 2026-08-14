@@ -17,7 +17,4 @@
 
 ## Technical
 
-- Split large `App.tsx` sections into focused components once the UI stabilizes.
-- Add regression screenshots for light and dark themes at desktop and mobile widths.
-- Add atomic file writes for `data/training-log.json` to reduce risk of partial writes.
 - Consider a small backend if this needs multi-device access.

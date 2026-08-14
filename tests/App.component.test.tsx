@@ -221,7 +221,7 @@ test('component flow exports the current log as a versioned JSON backup', async 
     await renderApp(initialEntries)
     await user.click(screen.getByRole('button', { name: /Export JSON/i }))
 
-    assert.equal(exportState.fileName, 'training-log-backup-20260813.json')
+    assert.equal(exportState.fileName, 'training-log-backup-20260814.json')
     const backupBlob = exportState.blob
     assert.ok(backupBlob)
     assert.deepEqual(JSON.parse(await backupBlob.text()) as unknown, {

@@ -1,0 +1,55 @@
+import type { ImportPreviewRow } from './trainingData.js'
+
+export type TrainingForm = {
+  date: string
+  runningDistance: string
+  runningTime: string
+  exercises: Record<string, string>
+  notes: string
+}
+
+export type PeriodTotals = {
+  distance: number
+  runTimeSeconds: number
+  exercises: Record<string, number>
+}
+
+export type PersonalBest = {
+  label: string
+  value: string
+  date: string
+}
+
+export type Theme = 'light' | 'dark'
+export type PersonalBestMode = 'set' | 'total'
+export type ChartRange = 7 | 30 | 90
+export type ChartAggregation = 'day' | 'week' | 'month'
+export type RunningTrendMetric = 'distance' | 'pace'
+
+export type ChartMetric = {
+  key: string
+  label: string
+  unit: string
+  className: string
+  type: 'distance' | 'exercise'
+}
+
+export type SaveStatus = {
+  type: 'saving' | 'saved' | 'error'
+  message: string
+} | null
+
+export type SaveEntriesOptions = {
+  backupReason?: 'import' | 'delete'
+}
+
+export type ImportPreview = {
+  fileName: string
+  rows: ImportPreviewRow[]
+}
+
+export type ImportPreviewCounts = {
+  add: number
+  merge: number
+  skip: number
+}

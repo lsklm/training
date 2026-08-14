@@ -1,0 +1,44 @@
+.app-toast {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  max-width: min(420px, calc(100% - 32px));
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card-bg);
+  color: var(--text-h);
+  box-shadow: var(--shadow-md);
+  padding: 12px 14px 12px 16px;
+}
+
+.app-toast span {
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.app-toast time {
+  color: var(--text-h);
+  font-weight: 750;
+}
+
+.undo-toast button {
+  min-height: 34px;
+  padding: 6px 12px;
+}
+
+.undo-toast.stacked {
+  bottom: 86px;
+}
+
+.status-toast.saved span {
+  color: var(--accent);
+}
+
+.status-toast.error span {
+  color: var(--danger);
+}

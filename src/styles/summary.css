@@ -1,0 +1,93 @@
+.totals-card {
+  border-radius: 10px;
+  background: var(--table-hover);
+  padding: 16px;
+}
+
+.totals-card h3 {
+  color: var(--text-h);
+  font-size: 15px;
+  line-height: 1.2;
+  margin: 0 0 14px;
+}
+
+.totals-card dl {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.totals-card div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.totals-card dt {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 750;
+}
+
+.totals-card dd {
+  margin: 0;
+  color: var(--text-h);
+  font-size: 14px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.personal-best-card {
+  display: block;
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card-bg);
+  color: inherit;
+  box-shadow: var(--shadow-sm);
+  cursor: pointer;
+  padding: 14px;
+  text-align: left;
+}
+
+.personal-best-card:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--table-hover);
+  transform: translateY(-1px);
+}
+
+.personal-best-card:disabled {
+  cursor: default;
+  opacity: 0.7;
+
+}
+
+.personal-best-card:disabled:hover {
+  background: var(--card-bg);
+  transform: none;
+}
+
+.personal-best-card h3 {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 800;
+  margin: 0 0 8px;
+  text-transform: uppercase;
+}
+
+.personal-best-card p {
+  color: var(--text-h);
+  font-size: 18px;
+  font-weight: 850;
+  margin: 0 0 5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.personal-best-card time,
+.personal-best-card span {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}

@@ -1,0 +1,151 @@
+@media (max-width: 760px) {
+  .app-shell {
+    width: min(100% - 24px, 1180px);
+    padding-top: 24px;
+  }
+
+  .entry-panel,
+  .totals-panel,
+  .stats-panel,
+  .log-panel {
+    padding: 18px;
+  }
+
+  .log-panel {
+    padding: 0;
+  }
+
+  .page-heading {
+    display: grid;
+    gap: 6px;
+  }
+
+  .page-heading p {
+    margin: 0;
+  }
+
+  .heading-actions {
+    flex-wrap: wrap;
+    justify-content: start;
+  }
+
+  .heading-actions p {
+    flex-basis: 100%;
+  }
+
+  .form-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .entry-form-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .entry-note-field textarea {
+    min-height: 86px;
+  }
+
+  .stats-card {
+    grid-template-columns: 1fr;
+  }
+
+  .chart-empty-state {
+    left: 50%;
+    width: min(330px, calc(100% - 36px));
+  }
+
+  .section-title-row {
+    align-items: start;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .chart-controls {
+    justify-content: start;
+  }
+
+  .totals-panel {
+    grid-template-columns: 1fr;
+  }
+
+  .personal-bests-panel {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .stats-legend {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .form-actions {
+    align-items: center;
+  }
+
+  .form-actions p {
+    position: static;
+    transform: none;
+  }
+
+  .app-toast {
+    right: 12px;
+    bottom: 12px;
+    left: 12px;
+    max-width: none;
+    justify-content: space-between;
+  }
+
+  .undo-toast.stacked {
+    bottom: 74px;
+  }
+}
+
+@media (max-width: 520px) {
+  .app-shell {
+    width: min(100% - 16px, 1180px);
+  }
+
+  .page-heading {
+    margin-bottom: 16px;
+  }
+
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .personal-bests-panel {
+    grid-template-columns: 1fr;
+  }
+
+  .modal-edit-form {
+    grid-template-columns: 1fr;
+  }
+
+  .modal-edit-form .modal-actions {
+    grid-column: 1 / -1;
+  }
+
+  .form-actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .form-actions button {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+
+  button:hover,
+  .personal-best-card:hover:not(:disabled) {
+    transform: none;
+  }
+}

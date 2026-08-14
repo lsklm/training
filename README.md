@@ -67,7 +67,7 @@ Bodyweight exercises are saved on each entry under an `exercises` object. A plai
 The Vite dev server exposes a small local API:
 
 - `GET /api/entries` reads the JSON file
-- `PUT /api/entries` validates, summarizes, and writes the JSON file
+- `PUT /api/entries` validates, summarizes, and atomically writes the JSON file
 
 This means the app is intended to run through the local dev server, not by opening `index.html` directly.
 
@@ -150,6 +150,18 @@ Run lint:
 npm run lint
 ```
 
+Capture light/dark desktop and mobile regression screenshots:
+
+```sh
+npm run screenshots
+```
+
+Screenshots are written to:
+
+```text
+tests/regression-screenshots/
+```
+
 ## Time Format
 
 Running time supports:
@@ -164,15 +176,25 @@ Examples:
 
 ## Project Structure
 
-- `src/App.tsx`: app logic, forms, table, chart, modals
+- `src/App.tsx`: app state, calculations, and top-level UI orchestration
+- `src/appTypes.ts`: shared UI/app types for forms, themes, chart controls, totals, save state, and import previews
+- `src/components/`: focused UI sections for the header, entry form, summaries, charts, log table, and modals
+- `src/hooks/`: focused hooks for entry persistence, add/edit forms, modal focus/state, and delete undo
+- `src/chartData.ts`: summary chart and running trend data builders
+- `src/formatters.ts`: shared display formatting for dates, pace, stats, chart values, and set tooltips
+- `src/goals.ts`: configured goal thresholds and goal-match helpers
 - `src/trainingData.ts`: shared entry types, validation, CSV parsing, and normalization
+- `src/useImportExport.ts`: import/export UI flow, file parsing, preview counts, and backup download handling
+- `src/styles/`: focused app styles for layout, forms, controls, summaries, charts, tables, modals, toasts, and responsive rules
+- `scripts/capture-regression-screenshots.js`: local Chrome/Chromium screenshot capture script
 - `tests/App.component.test.tsx`: jsdom component tests for add, edit, delete, undo, import, and export flows
 - `tests/componentTestSetup.ts`: jsdom setup for component tests
 - `trainingLogFileApi.ts`: local JSON file API middleware
 - `tests/trainingData.test.ts`: shared data helper tests
 - `tests/trainingLogFileApi.test.ts`: API middleware tests
-- `src/App.css`: component styling
-- `src/index.css`: theme variables and global styling
+- `tests/regression-screenshots/`: light/dark desktop and mobile visual regression baselines
+- `src/App.css`: app style imports
+- `src/index.css`: theme tokens and global styling
 - `vite.config.ts`: Vite setup and middleware registration
 - `tsconfig.test.json`: TypeScript config for Node tests
 - `data/training-log.json`: saved training entries

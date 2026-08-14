@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
+    "screenshots": "node scripts/capture-regression-screenshots.js",
     "test": "tsc -p tsconfig.test.json && node --import ./.test-dist/tests/ignoreCssImports.js --test .test-dist/tests/*.test.js",
     "preview": "vite preview"
   },

@@ -124,6 +124,29 @@ test('API middleware writes normalized summarized entries', async () => {
         await cleanupApiCall(apiCall);
     }
 });
+test('API middleware writes data atomically through a temporary file', async () => {
+    const nextEntries = [
+        {
+            id: 'entry-1',
+            date: '2026-08-12',
+            running: { distanceKm: 2.8, time: '15:00' },
+        },
+    ];
+    const apiCall = await callApi('PUT', JSON.stringify(nextEntries));
+    try {
+        const tempDirFiles = await readdir(apiCall.tempDir);
+        const savedEntries = JSON.parse(await readFile(apiCall.dataFilePath, 'utf8'));
+        assert.equal(apiCall.response.statusCode, 200);
+        assert.deepEqual(savedEntries, {
+            schemaVersion: 2,
+            entries: nextEntries,
+        });
+        assert.deepEqual(tempDirFiles, ['training-log.json']);
+    }
+    finally {
+        await cleanupApiCall(apiCall);
+    }
+});
 test('API middleware accepts versioned training log file writes', async () => {
     const apiCall = await callApi('PUT', JSON.stringify({
         schemaVersion: 2,

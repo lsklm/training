@@ -1,0 +1,353 @@
+.stats-card {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 170px;
+  gap: 8px;
+  align-items: stretch;
+  background: var(--card-bg);
+  padding-right: 0;
+}
+
+.running-trend-card {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  padding-right: 22px;
+}
+
+.summary-stats-card {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  padding-right: 22px;
+}
+
+.stats-chart {
+  width: 100%;
+  min-height: 250px;
+}
+
+.chart-empty-state {
+  position: absolute;
+  top: 43%;
+  left: calc((100% - 170px) / 2);
+  width: min(330px, calc(100% - 220px));
+  transform: translate(-50%, -50%);
+  text-align: center;
+  pointer-events: none;
+}
+
+.chart-empty-state h3 {
+  color: var(--text-h);
+  font-size: 16px;
+  margin-bottom: 6px;
+}
+
+.chart-empty-state p {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.45;
+}
+
+.running-trend-card .chart-empty-state {
+  left: 50%;
+  width: min(360px, calc(100% - 80px));
+}
+
+.summary-stats-card .chart-empty-state {
+  left: 50%;
+  width: min(360px, calc(100% - 80px));
+}
+
+.stats-chart line {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+.stats-chart rect {
+  fill: currentColor;
+  opacity: 0.86;
+  transition: opacity 0.16s ease;
+}
+
+.stats-chart rect:hover:not(.chart-hit-area) {
+  opacity: 1;
+}
+
+.stats-chart path,
+.stats-chart circle {
+  transition: opacity 0.16s ease;
+}
+
+.stats-chart .chart-hit-area {
+  cursor: crosshair;
+  fill: transparent;
+  opacity: 1;
+  outline: none;
+}
+
+.stats-chart .chart-hit-area:focus-visible {
+  fill: var(--accent-bg);
+  stroke: var(--accent);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+
+.stats-chart text {
+  fill: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.stats-chart .date-label {
+  text-anchor: middle;
+}
+
+.stats-chart .date-tick {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+.stats-chart .axis-label {
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+}
+
+.stats-chart .chart-value-label {
+  fill: var(--text-h);
+  font-size: 9px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  text-anchor: middle;
+}
+
+.stats-chart .distance-label {
+  text-anchor: end;
+}
+
+.stats-chart .reps-label {
+  text-anchor: start;
+}
+
+.stats-chart .pace-label {
+  text-anchor: start;
+}
+
+.running-trend-chart .trend-line {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+
+.running-trend-chart .trend-distance-line {
+  stroke: var(--chart-distance);
+}
+
+.running-trend-chart .trend-pace-line {
+  stroke: var(--chart-crunches);
+}
+
+.running-trend-chart .trend-average-line {
+  opacity: 0.42;
+  stroke-dasharray: 5 5;
+  stroke-width: 1.4;
+}
+
+.running-trend-chart .trend-raw-line-muted {
+  opacity: 0.28;
+}
+
+.running-trend-chart .trend-moving-average-line {
+  stroke-width: 2.4;
+}
+
+.distance {
+  color: var(--chart-distance);
+  background: var(--chart-distance);
+}
+
+.pushups {
+  color: var(--chart-pushups);
+  background: var(--chart-pushups);
+}
+
+.crunches {
+  color: var(--chart-crunches);
+  background: var(--chart-crunches);
+}
+
+.pullups {
+  color: var(--chart-pullups);
+  background: var(--chart-pullups);
+}
+
+.stats-legend {
+  display: grid;
+  align-content: center;
+  gap: 10px;
+  margin: 0;
+}
+
+.stats-legend div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  border-radius: 8px;
+  background: var(--table-hover);
+  padding: 9px 10px;
+}
+
+.stats-legend dt {
+  min-width: 0;
+}
+
+.trend-legend dt {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 750;
+}
+
+.trend-legend {
+  display: flex;
+  align-items: center;
+  justify-content: start;
+  align-content: start;
+  gap: 8px;
+  margin-top: -28px;
+  margin-bottom: 12px;
+  padding-left: 90px;
+  padding-right: 0;
+}
+
+.trend-legend div {
+  flex: 0 0 auto;
+  width: max-content;
+  justify-self: start;
+  grid-template-columns: auto auto;
+  padding: 8px 10px;
+}
+
+.stats-legend button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  box-shadow: none;
+  font-size: 13px;
+  font-weight: 750;
+  padding: 0;
+  text-align: left;
+}
+
+.stats-legend button:hover {
+  background: transparent;
+  color: var(--text-h);
+  transform: none;
+}
+
+.stats-legend .inactive {
+  opacity: 0.45;
+}
+
+.stats-legend dd {
+  margin: 0;
+  color: var(--text-h);
+  font-size: 13px;
+  font-weight: 850;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.summary-stats-card .stats-legend {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  margin-top: -24px;
+  margin-bottom: 12px;
+  padding-left: 72px;
+  padding-right: 10px;
+}
+
+.summary-stats-card .stats-legend div {
+  flex: 0 0 auto;
+  min-width: 150px;
+}
+
+.legend-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  flex: 0 0 auto;
+}
+
+.trend-distance-swatch {
+  background: var(--chart-distance);
+}
+
+.trend-pace-swatch {
+  background: var(--chart-crunches);
+}
+
+.chart-tooltip {
+  position: absolute;
+  top: 18px;
+  z-index: 2;
+  width: 180px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card-bg);
+  box-shadow: var(--shadow-md);
+  padding: 12px;
+  pointer-events: none;
+}
+
+.chart-tooltip h3 {
+  color: var(--text-h);
+  font-size: 13px;
+  line-height: 1.2;
+  margin: 0 0 10px;
+}
+
+.chart-tooltip dl {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+
+.chart-tooltip div {
+  display: flex;
+
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.chart-tooltip dt {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.chart-tooltip dd {
+  margin: 0;
+  color: var(--text-h);
+  font-size: 12px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.running-trend-tooltip {
+  top: 44px;
+}

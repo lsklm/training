@@ -1,6 +1,7 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { mkdir, readFile } from 'node:fs/promises';
+import { dirname } from 'node:path';
 import { createTrainingLogFile, validateTrainingLogFile, } from './src/trainingData.js';
+import { writeBackup, writeFileAtomic, } from './trainingLogStorage.js';
 const readRequestBody = (request) => new Promise((resolveBody, reject) => {
     let body = '';
     request.on('data', (chunk) => {
@@ -18,18 +19,6 @@ const getBackupReason = (request) => {
     const header = request.headers['x-training-log-backup-reason'];
     const reason = Array.isArray(header) ? header[0] : header;
     return reason === 'import' || reason === 'delete' ? reason : null;
-};
-const getBackupTimestamp = () => new Date().toISOString().replace(/\D/g, '').slice(0, 17);
-const writeBackup = async (dataFilePath, reason) => {
-    const currentData = await readFile(dataFilePath, 'utf8').catch(() => null);
-    if (currentData === null) {
-        return null;
-    }
-    const backupDirectory = join(dirname(dataFilePath), 'backups');
-    const backupFilePath = join(backupDirectory, `training-log-${getBackupTimestamp()}-${reason}.json`);
-    await mkdir(backupDirectory, { recursive: true });
-    await writeFile(backupFilePath, currentData);
-    return backupFilePath;
 };
 export const createTrainingLogFileApi = (dataFilePath) => async (request, response) => {
     try {
@@ -70,7 +59,7 @@ export const createTrainingLogFileApi = (dataFilePath) => async (request, respon
             if (backupReason) {
                 await writeBackup(dataFilePath, backupReason);
             }
-            await writeFile(dataFilePath, `${JSON.stringify(trainingLogFile, null, 2)}\n`);
+            await writeFileAtomic(dataFilePath, `${JSON.stringify(trainingLogFile, null, 2)}\n`);
             sendJson(response, 200, trainingLogFile.entries);
             return;
         }

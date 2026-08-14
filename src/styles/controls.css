@@ -1,0 +1,117 @@
+button {
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--button-text);
+  cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  min-height: 42px;
+  padding: 9px 16px;
+  box-shadow: var(--shadow-sm);
+  transition:
+    background-color 0.16s ease,
+    border-color 0.16s ease,
+    color 0.16s ease,
+    transform 0.16s ease;
+}
+
+button:hover {
+  background: var(--accent-strong);
+  transform: translateY(-1px);
+}
+
+button:focus-visible {
+  outline: 3px solid var(--accent-bg);
+  outline-offset: 2px;
+}
+
+.section-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0 10px;
+  padding-inline: 12px;
+}
+
+.section-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.chart-controls {
+  display: flex;
+  align-items: center;
+  justify-content: end;
+  gap: 22px;
+  margin-bottom: 10px;
+}
+
+.chart-control-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.chart-control-group > span {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.range-control {
+
+  display: inline-flex;
+  gap: 2px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--card-bg);
+  padding: 2px;
+  box-shadow: var(--shadow-sm);
+}
+
+.range-control button {
+  min-height: 28px;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  padding: 4px 9px;
+  box-shadow: none;
+  font-size: 12px;
+}
+
+.range-control button:hover {
+  background: var(--table-hover);
+  color: var(--text-h);
+  transform: none;
+}
+
+.range-control button.active {
+  background: var(--accent);
+  color: var(--button-text);
+}
+
+.range-control button:focus-visible,
+.stats-legend button:focus-visible {
+  outline: 3px solid var(--accent-bg);
+  outline-offset: 2px;
+}
+
+.chart-checkbox-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.chart-checkbox-control input {
+  width: 16px;
+  min-height: 16px;
+  accent-color: var(--accent);
+  box-shadow: none;
+}

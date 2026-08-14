@@ -1,0 +1,223 @@
+import type {
+  KeyboardEvent as ReactKeyboardEvent,
+  MutableRefObject,
+} from 'react'
+import { exerciseTypes, getExerciseSets, getExerciseValue } from '../trainingData.js'
+import type { TrainingEntry } from '../trainingData.js'
+import {
+  formatDate,
+  formatExerciseSets,
+  formatPace,
+} from '../formatters.js'
+import { isExerciseGoal, isGoalPace } from '../goals.js'
+
+type LogSectionProps = {
+  entries: TrainingEntry[]
+  totalEntryCount: number
+  showOnlyGoalRows: boolean
+  highlightedLogDate: string | null
+  logRowRefs: MutableRefObject<Record<string, HTMLTableRowElement | null>>
+  focusSiblingControl: (
+    event: ReactKeyboardEvent<Element>,
+    selector: string,
+    shouldClick?: boolean,
+  ) => void
+  setShowOnlyGoalRows: (showOnlyGoalRows: boolean) => void
+  startEdit: (entry: TrainingEntry) => void
+  startDelete: (id: string) => void
+}
+
+export function LogSection({
+  entries,
+  totalEntryCount,
+  showOnlyGoalRows,
+  highlightedLogDate,
+  logRowRefs,
+  focusSiblingControl,
+  setShowOnlyGoalRows,
+  startEdit,
+  startDelete,
+}: LogSectionProps) {
+  return (
+    <>
+      <div className="section-title-row">
+        <h2 className="section-title" id="log-title">Log</h2>
+        <div className="chart-controls">
+          <div className="chart-control-group">
+            <span>Rows</span>
+            <div className="range-control" aria-label="Log row filter">
+              {[
+                { label: 'All', value: false },
+                { label: 'Goals', value: true },
+              ].map((filter) => (
+                <button
+                  type="button"
+                  aria-pressed={showOnlyGoalRows === filter.value}
+                  className={showOnlyGoalRows === filter.value ? 'active' : ''}
+                  key={filter.label}
+                  onKeyDown={(event) =>
+                    focusSiblingControl(event, 'button', true)
+                  }
+                  onClick={() => setShowOnlyGoalRows(filter.value)}
+                >
+                  {filter.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <section className="log-panel" aria-labelledby="log-title">
+        {entries.length > 0 ? (
+          <div className="table-scroll">
+            <table className="entry-table">
+              <thead>
+                <tr>
+                  <th scope="col">Date</th>
+                  <th className="numeric" scope="col">Distance</th>
+                  <th className="numeric" scope="col">Run time</th>
+                  <th className="numeric" scope="col">Pace</th>
+                  {exerciseTypes.map((exercise) => (
+                    <th className="numeric" key={exercise.key} scope="col">
+                      {exercise.label}
+                    </th>
+                  ))}
+                  <th scope="col">Notes</th>
+                  <th className="actions-column" scope="col">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {entries.map((entry) => {
+                  const isRunningGoalHit = isGoalPace(entry.running)
+
+                  return (
+                    <tr
+                      className={
+                        highlightedLogDate === entry.date ? 'highlighted-row' : ''
+                      }
+                      key={entry.id}
+                      ref={(element) => {
+                        logRowRefs.current[entry.date] = element
+                      }}
+                    >
+                      <td>
+                        <time dateTime={entry.date}>{formatDate(entry.date)}</time>
+                      </td>
+                      <td
+                        className={`numeric${isRunningGoalHit ? ' goal-hit' : ''}`}
+                      >
+                        {entry.running
+                          ? `${entry.running.distanceKm.toLocaleString()} km`
+                          : ''}
+                      </td>
+                      <td
+                        className={`numeric${isRunningGoalHit ? ' goal-hit' : ''}`}
+                      >
+                        {entry.running?.time ?? ''}
+                      </td>
+                      <td
+                        className={`numeric${isRunningGoalHit ? ' goal-hit' : ''}`}
+                      >
+                        {entry.running?.time
+                          ? formatPace(
+                              entry.running.distanceKm,
+                              entry.running.time,
+                            )
+                          : ''}
+                      </td>
+                      {exerciseTypes.map((exercise) => {
+                        const exerciseSets = getExerciseSets(entry, exercise.key)
+                        const exerciseSetsTooltip =
+                          formatExerciseSets(exerciseSets)
+                        const exerciseValue = getExerciseValue(
+                          entry,
+                          exercise.key,
+                        )
+                        const isExerciseGoalHit = isExerciseGoal(
+                          entry,
+                          exercise.key,
+                        )
+
+                        return (
+                          <td
+                            className={`numeric${exerciseSetsTooltip ? ' has-multiple-sets' : ''}${isExerciseGoalHit ? ' goal-hit' : ''}`}
+                            key={exercise.key}
+                          >
+                            {exerciseValue ? (
+                              <span
+                                className="exercise-total-wrap"
+                                tabIndex={exerciseSetsTooltip ? 0 : undefined}
+                              >
+                                <span className="exercise-total">
+                                  {exerciseValue.toLocaleString()}
+                                </span>
+                                {exerciseSetsTooltip && (
+                                  <span className="set-tooltip" role="tooltip">
+                                    {exerciseSetsTooltip}
+                                  </span>
+                                )}
+                              </span>
+                            ) : (
+                              ''
+                            )}
+                          </td>
+                        )
+                      })}
+                      <td className="note-cell">{entry.notes ?? ''}</td>
+                      <td className="actions-column">
+                        <div className="row-actions">
+                          <button
+                            type="button"
+                            className="icon-button"
+                            aria-label="Edit entry"
+                            title="Edit"
+                            onClick={() => startEdit(entry)}
+                          >
+                            <svg
+                              viewBox="0 0 24 24"
+                              role="presentation"
+                              aria-hidden="true"
+                            >
+                              <path d="M12 20h9" />
+                              <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                            </svg>
+                          </button>
+                          <button
+                            type="button"
+                            className="icon-button"
+                            aria-label="Delete entry"
+                            title="Delete"
+                            onClick={() => startDelete(entry.id)}
+                          >
+                            <svg
+                              viewBox="0 0 24 24"
+                              role="presentation"
+                              aria-hidden="true"
+                            >
+                              <path d="M3 6h18" />
+                              <path d="M8 6V4h8v2" />
+                              <path d="M19 6l-1 14H6L5 6" />
+                              <path d="M10 11v5" />
+                              <path d="M14 11v5" />
+                            </svg>
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="empty-state">
+            {totalEntryCount > 0 && showOnlyGoalRows
+              ? 'No goal matches yet. Switch back to All to see every saved entry.'
+              : 'No saved entries yet. Add an entry above and it will be saved in data/training-log.json, then shown in this log table.'}
+          </p>
+        )}
+      </section>
+    </>
+  )
+}
