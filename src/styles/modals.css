@@ -25,6 +25,10 @@
   width: min(940px, 100%);
 }
 
+.admin-modal {
+  width: min(760px, 100%);
+}
+
 .modal h2 {
   font-size: 1.15rem;
   margin-bottom: 8px;
@@ -162,4 +166,65 @@
 
 .danger-button:hover {
   background: var(--danger);
+}
+
+.admin-settings-form {
+  display: grid;
+  gap: 16px;
+  margin-top: 18px;
+}
+
+.admin-exercise-list {
+  display: grid;
+  gap: 10px;
+  max-height: min(420px, calc(100vh - 360px));
+  overflow: auto;
+}
+
+.admin-exercise-row {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) auto;
+  align-items: end;
+  gap: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--table-hover);
+  padding: 10px;
+}
+
+.admin-exercise-row button,
+.admin-add-exercise button {
+  min-height: 46px;
+  padding: 7px 12px;
+}
+
+.admin-exercise-row .admin-remove-button {
+  display: inline-grid;
+  place-items: center;
+  width: 46px;
+  min-height: 46px;
+  padding: 0;
+}
+
+.admin-remove-button svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+
+.admin-add-exercise {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) auto;
+  align-items: end;
+  gap: 10px;
+}
+
+.admin-settings-form > p[role='alert'] {
+  color: var(--danger);
+  font-size: 13px;
+  font-weight: 650;
 }

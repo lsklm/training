@@ -46,7 +46,12 @@ export const chartAggregations: Array<{
   { label: 'Month', value: 'month' },
 ]
 
-export const chartMetrics: ChartMetric[] = [
+const getExerciseMetricColor = (index: number) =>
+  `hsl(${Math.round((index * 137.508 + 198) % 360)} 72% 46%)`
+
+export const buildChartMetrics = (
+  sourceExerciseTypes = exerciseTypes,
+): ChartMetric[] => [
   {
     key: 'distance',
     label: 'Distance',
@@ -54,14 +59,17 @@ export const chartMetrics: ChartMetric[] = [
     className: 'distance',
     type: 'distance',
   },
-  ...exerciseTypes.map((exercise) => ({
+  ...sourceExerciseTypes.map((exercise, index) => ({
     key: exercise.key,
     label: exercise.label,
     unit: '',
-    className: exercise.className,
+    className: 'exercise-metric',
+    color: getExerciseMetricColor(index),
     type: 'exercise' as const,
   })),
 ]
+
+export const chartMetrics: ChartMetric[] = buildChartMetrics()
 
 export const getMetricValue = (stat: DailyStat, metric: ChartMetric) =>
   metric.type === 'distance' ? stat.distance : getExerciseValue(stat, metric.key)

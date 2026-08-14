@@ -33,11 +33,12 @@ export type ImportPreviewRow = {
 export type ExerciseType = {
   key: string
   label: string
-  className: string
 }
 
-export const exerciseTypes: ExerciseType[] = [
-  { key: 'pushUps', label: 'Push-ups', className: 'pushups' },
-  { key: 'crunches', label: 'Crunches', className: 'crunches' },
-  { key: 'pullUps', label: 'Pull-ups', className: 'pullups' },
+export const defaultExerciseTypes: ExerciseType[] = [
+  { key: 'pushUps', label: 'Push-ups' },
+  { key: 'crunches', label: 'Crunches' },
+  { key: 'pullUps', label: 'Pull-ups' },
 ]
+
+export const exerciseTypes: ExerciseType[] = [...defaultExerciseTypes]

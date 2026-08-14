@@ -2,9 +2,13 @@ import { useCallback, useMemo, useRef, useState } from 'react'
 import { useModalFocus } from './useModalFocus.js'
 
 export function useModals({
+  adminOpen,
+  closeAdmin,
   importOpen,
   closeImport,
 }: {
+  adminOpen: boolean
+  closeAdmin: () => void
   importOpen: boolean
   closeImport: () => void
 }) {
@@ -16,6 +20,8 @@ export function useModals({
   const deleteCancelButtonRef = useRef<HTMLButtonElement | null>(null)
   const importModalRef = useRef<HTMLElement | null>(null)
   const importCancelButtonRef = useRef<HTMLButtonElement | null>(null)
+  const adminModalRef = useRef<HTMLElement | null>(null)
+  const adminCloseButtonRef = useRef<HTMLButtonElement | null>(null)
 
   const closeEdit = useCallback(() => {
     setEditingId(null)
@@ -40,13 +46,28 @@ export function useModals({
         onClose: closeDelete,
       },
       {
+        isOpen: adminOpen,
+        modalRef: adminModalRef,
+        initialFocusRef: adminCloseButtonRef,
+        onClose: closeAdmin,
+      },
+      {
         isOpen: importOpen,
         modalRef: importModalRef,
         initialFocusRef: importCancelButtonRef,
         onClose: closeImport,
       },
     ],
-    [closeDelete, closeEdit, closeImport, deleteEntryId, editingId, importOpen],
+    [
+      adminOpen,
+      closeAdmin,
+      closeDelete,
+      closeEdit,
+      closeImport,
+      deleteEntryId,
+      editingId,
+      importOpen,
+    ],
   )
   const { captureModalOpener } = useModalFocus(modalFocusTargets)
 
@@ -60,6 +81,10 @@ export function useModals({
     setDeleteEntryId(id)
   }
 
+  const openAdmin = () => {
+    captureModalOpener()
+  }
+
   return {
     editingId,
     deleteEntryId,
@@ -69,6 +94,9 @@ export function useModals({
     deleteCancelButtonRef,
     importModalRef,
     importCancelButtonRef,
+    adminModalRef,
+    adminCloseButtonRef,
+    openAdmin,
     openEdit,
     openDelete,
     closeEdit,

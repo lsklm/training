@@ -25,7 +25,12 @@ export function SummaryChartLegend({
                 onKeyDown={(event) => focusSiblingControl(event, 'button')}
                 onClick={() => toggleMetric(metric.key)}
               >
-                <span className={`legend-swatch ${metric.className}`} />
+                <span
+                  className={`legend-swatch ${metric.className}`}
+                  style={
+                    metric.color ? { background: metric.color } : undefined
+                  }
+                />
                 {metric.label}
               </button>
             </dt>

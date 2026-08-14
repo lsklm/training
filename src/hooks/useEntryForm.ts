@@ -2,18 +2,17 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import type { TrainingForm } from '../appTypes.js'
 import {
-  exerciseTypes,
   getExerciseSets,
   getExerciseValue,
   parseDurationSeconds,
   parseExerciseInput,
 } from '../trainingData.js'
-import type { TrainingEntry } from '../trainingData.js'
+import type { ExerciseType, TrainingEntry } from '../trainingData.js'
 import { today } from '../formatters.js'
 
 type SaveEntries = (nextEntries: TrainingEntry[]) => Promise<void>
 
-const defaultForm = (): TrainingForm => ({
+const defaultForm = (exerciseTypes: ExerciseType[]): TrainingForm => ({
   date: today(),
   runningDistance: '',
   runningTime: '',
@@ -25,11 +24,15 @@ const defaultForm = (): TrainingForm => ({
 
 const buildEntry = (
   entryForm: TrainingForm,
+  exerciseTypes: ExerciseType[],
   id: string = crypto.randomUUID(),
 ): TrainingEntry | string => {
   const hasRun = entryForm.runningDistance !== '' || entryForm.runningTime !== ''
+  const activeExerciseKeys = new Set(
+    exerciseTypes.map((exercise) => exercise.key),
+  )
   const exerciseEntries = Object.entries(entryForm.exercises).filter(
-    ([, value]) => value !== '',
+    ([exerciseKey, value]) => activeExerciseKeys.has(exerciseKey) && value !== '',
   )
   const hasExercises = exerciseEntries.length > 0
   const notes = entryForm.notes.trim()
@@ -89,7 +92,10 @@ const buildEntry = (
   return entry
 }
 
-const entryToForm = (entry: TrainingEntry): TrainingForm => ({
+const entryToForm = (
+  entry: TrainingEntry,
+  exerciseTypes: ExerciseType[],
+): TrainingForm => ({
   date: entry.date,
   runningDistance: entry.running?.distanceKm.toString() ?? '',
   runningTime: entry.running?.time ?? '',
@@ -106,16 +112,20 @@ const entryToForm = (entry: TrainingEntry): TrainingForm => ({
 
 export function useEntryForm({
   entries,
+  exerciseTypes,
   saveEntries,
   closeEdit,
 }: {
   entries: TrainingEntry[]
+  exerciseTypes: ExerciseType[]
   saveEntries: SaveEntries
   closeEdit: () => void
 }) {
-  const [form, setForm] = useState<TrainingForm>(defaultForm)
+  const [form, setForm] = useState<TrainingForm>(() => defaultForm(exerciseTypes))
   const [error, setError] = useState('')
-  const [editForm, setEditForm] = useState<TrainingForm>(defaultForm)
+  const [editForm, setEditForm] = useState<TrainingForm>(() =>
+    defaultForm(exerciseTypes),
+  )
   const [editError, setEditError] = useState('')
 
   const updateForm = (field: keyof TrainingForm, value: string) => {
@@ -147,7 +157,7 @@ export function useEntryForm({
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
 
-    const entry = buildEntry(form)
+    const entry = buildEntry(form, exerciseTypes)
 
     if (typeof entry === 'string') {
       setError(entry)
@@ -155,12 +165,12 @@ export function useEntryForm({
     }
 
     void saveEntries([...entries, entry])
-    setForm(defaultForm())
+    setForm(defaultForm(exerciseTypes))
     setError('')
   }
 
   const prepareEdit = (entry: TrainingEntry) => {
-    setEditForm(entryToForm(entry))
+    setEditForm(entryToForm(entry, exerciseTypes))
     setEditError('')
   }
 
@@ -172,7 +182,7 @@ export function useEntryForm({
   const saveEdit = (event: FormEvent<HTMLFormElement>, id: string) => {
     event.preventDefault()
 
-    const updatedEntry = buildEntry(editForm, id)
+    const updatedEntry = buildEntry(editForm, exerciseTypes, id)
 
     if (typeof updatedEntry === 'string') {
       setEditError(updatedEntry)

@@ -369,3 +369,35 @@ test('log can filter entries by date range', async () => {
     assert.equal(getEntryRows().length, 3)
   })
 })
+
+test('admin can add, edit, and remove exercise fields', async () => {
+  const user = userEvent.setup()
+  await renderApp()
+
+  await user.click(screen.getByRole('button', { name: /Open admin settings/i }))
+  const adminDialog = await screen.findByRole('dialog', { name: /Admin/i })
+
+  await user.type(within(adminDialog).getByLabelText(/New exercise/i), 'Squats')
+  await user.click(within(adminDialog).getByRole('button', { name: /^Add$/i }))
+
+  const labelInputs = within(adminDialog).getAllByLabelText(/^Label$/i)
+  await user.clear(labelInputs[0])
+  await user.type(labelInputs[0], 'Press-ups')
+  await user.click(
+    within(adminDialog)
+      .getAllByRole('button', { name: /Remove/i })[1],
+  )
+  await user.click(within(adminDialog).getByRole('button', { name: /Save/i }))
+
+  await screen.findByLabelText(/Press-ups/i)
+  await screen.findByLabelText(/Squats/i)
+  assert.match(
+    document.querySelector('.personal-bests-panel')?.textContent ?? '',
+    /Squats/,
+  )
+  assert.equal(screen.queryByLabelText(/Crunches/i), null)
+  assert.match(
+    window.localStorage.getItem('training-log:exercise-types') ?? '',
+    /Squats/,
+  )
+})

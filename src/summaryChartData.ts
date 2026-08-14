@@ -88,12 +88,14 @@ export const buildSummaryChartData = ({
   chartAggregation,
   visibleMetrics,
   todayDate,
+  sourceChartMetrics = chartMetrics,
 }: {
   entries: TrainingEntry[]
   chartRange: ChartRange
   chartAggregation: ChartAggregation
   visibleMetrics: Record<string, boolean>
   todayDate: string
+  sourceChartMetrics?: typeof chartMetrics
 }) => {
   const entriesByDate = new Map(entries.map((entry) => [entry.date, entry]))
   const endDate = parseEntryDate(todayDate)
@@ -128,7 +130,7 @@ export const buildSummaryChartData = ({
     ),
     1,
   )
-  const visibleChartMetrics = chartMetrics.filter(
+  const visibleChartMetrics = sourceChartMetrics.filter(
     (metric) => visibleMetrics[metric.key],
   )
   const chartSeries = visibleChartMetrics.map((metric) => {
@@ -182,11 +184,11 @@ export const buildSummaryChartData = ({
     }
   })
   const hasChartData = chartStats.some((stat) =>
-    chartMetrics.some(
+    sourceChartMetrics.some(
       (metric) => visibleMetrics[metric.key] && getMetricValue(stat, metric) > 0,
     ),
   )
-  const visibleRepKeys = chartMetrics
+  const visibleRepKeys = sourceChartMetrics
     .filter((metric) => metric.type === 'exercise' && visibleMetrics[metric.key])
     .map((metric) => metric.key)
   const visibleRepsMaxValue = Math.max(

@@ -1,9 +1,9 @@
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
 import {
-  exerciseTypes,
   formatDurationSeconds,
   getExerciseValue,
 } from '../trainingData.js'
+import type { ExerciseType } from '../trainingData.js'
 import { formatDate, formatStatValue } from '../formatters.js'
 import type {
   PeriodTotals,
@@ -14,6 +14,7 @@ import type {
 type SummaryPanelsProps = {
   personalBests: PersonalBest[]
   personalBestMode: PersonalBestMode
+  exerciseTypes: ExerciseType[]
   periodTotals: {
     week: PeriodTotals
     month: PeriodTotals
@@ -33,6 +34,7 @@ type SummaryPanelsProps = {
 export function SummaryPanels({
   personalBests,
   personalBestMode,
+  exerciseTypes,
   periodTotals,
   focusSiblingControl,
   setPersonalBestMode,

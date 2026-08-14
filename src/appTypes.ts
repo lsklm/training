@@ -31,6 +31,7 @@ export type ChartMetric = {
   label: string
   unit: string
   className: string
+  color?: string
   type: 'distance' | 'exercise'
 }
 

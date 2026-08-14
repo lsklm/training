@@ -16,6 +16,7 @@ export type FocusSiblingControl = (
 export type SummaryChartSeries = {
   key: string
   className: string
+  color?: string
   unit: string
   total: number
   bars: Array<{

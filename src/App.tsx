@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
 import {
+  defaultExerciseTypes,
   exerciseTypes,
   getExerciseSets,
   getExerciseValue,
@@ -10,12 +11,12 @@ import {
   parseEntryDate,
   summarizeEntries,
 } from './trainingData.js'
-import type { TrainingEntry } from './trainingData.js'
+import type { ExerciseType, TrainingEntry } from './trainingData.js'
 import {
   buildRunningTrendData,
   buildSummaryChartData,
   chartAggregations,
-  chartMetrics,
+  buildChartMetrics,
   chartRanges,
 } from './chartData.js'
 import type {
@@ -35,6 +36,7 @@ import { useModals } from './hooks/useModals.js'
 import { useUndoDelete } from './hooks/useUndoDelete.js'
 import { useImportExport } from './useImportExport.js'
 import { AppHeader } from './components/AppHeader.js'
+import { AdminSettingsModal } from './components/AdminSettingsModal.js'
 import { DeleteEntryModal } from './components/DeleteEntryModal.js'
 import { EditEntryModal } from './components/EditEntryModal.js'
 import { EntryForm } from './components/EntryForm.js'
@@ -46,18 +48,70 @@ import { SummaryChartSection } from './components/SummaryChartSection.js'
 import './App.css'
 
 const themeStorageKey = 'training-log:theme'
+const exerciseSettingsStorageKey = 'training-log:exercise-types'
 
-const emptyExerciseTotals = () =>
-  Object.fromEntries(exerciseTypes.map((exercise) => [exercise.key, 0]))
+const syncExerciseTypes = (nextExerciseTypes: ExerciseType[]) => {
+  exerciseTypes.splice(0, exerciseTypes.length, ...nextExerciseTypes)
+}
 
-const emptyTotals = (): PeriodTotals => ({
+const isExerciseType = (value: unknown): value is ExerciseType => {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return false
+  }
+
+  const candidate = value as Record<string, unknown>
+
+  return (
+    typeof candidate.key === 'string' &&
+    candidate.key.trim() !== '' &&
+    typeof candidate.label === 'string' &&
+    candidate.label.trim() !== ''
+  )
+}
+
+const getStoredExerciseTypes = () => {
+  try {
+    const storedExerciseTypes = JSON.parse(
+      window.localStorage.getItem(exerciseSettingsStorageKey) ?? 'null',
+    ) as unknown
+
+    if (!Array.isArray(storedExerciseTypes)) {
+      return defaultExerciseTypes
+    }
+
+    const exerciseKeys = new Set<string>()
+    const validatedExerciseTypes = storedExerciseTypes.flatMap((exercise) => {
+      if (!isExerciseType(exercise) || exerciseKeys.has(exercise.key)) {
+        return []
+      }
+
+      exerciseKeys.add(exercise.key)
+      return [
+        {
+          key: exercise.key.trim(),
+          label: exercise.label.trim(),
+        },
+      ]
+    })
+
+    return validatedExerciseTypes
+  } catch {
+    return defaultExerciseTypes
+  }
+}
+
+const emptyExerciseTotals = (sourceExerciseTypes: ExerciseType[]) =>
+  Object.fromEntries(sourceExerciseTypes.map((exercise) => [exercise.key, 0]))
+
+const emptyTotals = (sourceExerciseTypes: ExerciseType[]): PeriodTotals => ({
   distance: 0,
   runTimeSeconds: 0,
-  exercises: emptyExerciseTotals(),
+  exercises: emptyExerciseTotals(sourceExerciseTypes),
 })
 
 const getTotalsBetween = (
   sourceEntries: TrainingEntry[],
+  sourceExerciseTypes: ExerciseType[],
   startDate: Date,
   endDate?: Date,
 ) =>
@@ -72,20 +126,24 @@ const getTotalsBetween = (
     totals.runTimeSeconds += entry.running?.time
       ? (parseDurationSeconds(entry.running.time) ?? 0)
       : 0
-    exerciseTypes.forEach((exercise) => {
+    sourceExerciseTypes.forEach((exercise) => {
       totals.exercises[exercise.key] =
         getExerciseValue(totals, exercise.key) +
         getExerciseValue(entry, exercise.key)
     })
 
     return totals
-  }, emptyTotals())
+  }, emptyTotals(sourceExerciseTypes))
 
-const getTotalsSince = (sourceEntries: TrainingEntry[], startDate: Date) =>
-  getTotalsBetween(sourceEntries, startDate)
+const getTotalsSince = (
+  sourceEntries: TrainingEntry[],
+  sourceExerciseTypes: ExerciseType[],
+  startDate: Date,
+) => getTotalsBetween(sourceEntries, sourceExerciseTypes, startDate)
 
 const getPersonalBests = (
   sourceEntries: TrainingEntry[],
+  sourceExerciseTypes: ExerciseType[],
   personalBestMode: PersonalBestMode,
 ) => {
   const dailyEntries = summarizeEntries(sourceEntries)
@@ -137,7 +195,7 @@ const getPersonalBests = (
     null,
   )
 
-  const exerciseBests = exerciseTypes.map((exercise) => {
+  const exerciseBests = sourceExerciseTypes.map((exercise) => {
     const getExerciseBestValue = (entry: TrainingEntry) => {
       if (personalBestMode === 'total') {
         return getExerciseValue(entry, exercise.key)
@@ -257,6 +315,13 @@ function App() {
     setSaveStatus,
   } = useEntries()
   const [theme, setTheme] = useState<Theme>(getPreferredTheme)
+  const [configuredExerciseTypes, setConfiguredExerciseTypes] = useState<
+    ExerciseType[]
+  >(() => {
+    const storedExerciseTypes = getStoredExerciseTypes()
+    syncExerciseTypes(storedExerciseTypes)
+    return storedExerciseTypes
+  })
   const [selectedStatDate, setSelectedStatDate] = useState<string | null>(null)
   const [selectedRunningTrendDate, setSelectedRunningTrendDate] = useState<
     string | null
@@ -276,9 +341,26 @@ function App() {
   const [chartRange, setChartRange] = useState<ChartRange>(30)
   const [chartAggregation, setChartAggregation] =
     useState<ChartAggregation>('day')
-  const [visibleMetrics, setVisibleMetrics] = useState<Record<string, boolean>>(
+  const chartMetrics = useMemo(
+    () => buildChartMetrics(configuredExerciseTypes),
+    [configuredExerciseTypes],
+  )
+  const [visibleMetricPreferences, setVisibleMetricPreferences] = useState<
+    Record<string, boolean>
+  >(
     Object.fromEntries(chartMetrics.map((metric) => [metric.key, true])),
   )
+  const visibleMetrics = useMemo(
+    () =>
+      Object.fromEntries(
+        chartMetrics.map((metric) => [
+          metric.key,
+          visibleMetricPreferences[metric.key] ?? true,
+        ]),
+      ),
+    [chartMetrics, visibleMetricPreferences],
+  )
+  const [adminOpen, setAdminOpen] = useState(false)
   const importInputRef = useRef<HTMLInputElement | null>(null)
   const logRowRefs = useRef<Record<string, HTMLTableRowElement | null>>({})
   const highlightTimeoutRef = useRef<number | null>(null)
@@ -295,6 +377,7 @@ function App() {
   } = useImportExport({ entries, saveEntries, setSaveStatus })
 
   const closeImport = useCallback(() => setImportPreview(null), [setImportPreview])
+  const closeAdmin = useCallback(() => setAdminOpen(false), [])
   const {
     editingId,
     deleteEntryId,
@@ -304,11 +387,16 @@ function App() {
     deleteCancelButtonRef,
     importModalRef,
     importCancelButtonRef,
+    adminModalRef,
+    adminCloseButtonRef,
+    openAdmin,
     openEdit,
     openDelete,
     closeEdit,
     closeDelete,
   } = useModals({
+    adminOpen,
+    closeAdmin,
     importOpen: importPreview !== null,
     closeImport,
   })
@@ -326,7 +414,12 @@ function App() {
     cancelEdit,
     saveEdit,
     handleSubmit,
-  } = useEntryForm({ entries, saveEntries, closeEdit })
+  } = useEntryForm({
+    entries,
+    exerciseTypes: configuredExerciseTypes,
+    saveEntries,
+    closeEdit,
+  })
 
   const {
     deletedEntry,
@@ -380,8 +473,9 @@ function App() {
         chartAggregation,
         visibleMetrics,
         todayDate: today(),
+        sourceChartMetrics: chartMetrics,
       }),
-    [chartAggregation, chartRange, entries, visibleMetrics],
+    [chartAggregation, chartMetrics, chartRange, entries, visibleMetrics],
   )
   const {
     chartSeries,
@@ -425,21 +519,34 @@ function App() {
     const lastYearStart = new Date(currentDate.getFullYear() - 1, 0, 1)
 
     return {
-      week: getTotalsSince(entries, getWeekStart(currentDate)),
-      month: getTotalsSince(entries, getMonthStart(currentDate)),
-      year: getTotalsSince(entries, thisYearStart),
-      lastYear: getTotalsBetween(entries, lastYearStart, thisYearStart),
-      all: getTotalsSince(entries, new Date(0)),
+      week: getTotalsSince(
+        entries,
+        configuredExerciseTypes,
+        getWeekStart(currentDate),
+      ),
+      month: getTotalsSince(
+        entries,
+        configuredExerciseTypes,
+        getMonthStart(currentDate),
+      ),
+      year: getTotalsSince(entries, configuredExerciseTypes, thisYearStart),
+      lastYear: getTotalsBetween(
+        entries,
+        configuredExerciseTypes,
+        lastYearStart,
+        thisYearStart,
+      ),
+      all: getTotalsSince(entries, configuredExerciseTypes, new Date(0)),
     }
-  }, [entries])
+  }, [configuredExerciseTypes, entries])
 
   const personalBests = useMemo<PersonalBest[]>(
-    () => getPersonalBests(entries, personalBestMode),
-    [entries, personalBestMode],
+    () => getPersonalBests(entries, configuredExerciseTypes, personalBestMode),
+    [configuredExerciseTypes, entries, personalBestMode],
   )
 
   const toggleMetric = (metricKey: string) => {
-    setVisibleMetrics((current) => {
+    setVisibleMetricPreferences((current) => {
       const visibleCount = Object.values(current).filter(Boolean).length
 
       if (current[metricKey] && visibleCount === 1) {
@@ -449,6 +556,20 @@ function App() {
       return { ...current, [metricKey]: !current[metricKey] }
     })
     setSelectedStatDate(null)
+  }
+
+  const saveExerciseTypes = (nextExerciseTypes: ExerciseType[]) => {
+    syncExerciseTypes(nextExerciseTypes)
+    window.localStorage.setItem(
+      exerciseSettingsStorageKey,
+      JSON.stringify(nextExerciseTypes),
+    )
+    setConfiguredExerciseTypes(nextExerciseTypes)
+  }
+
+  const startAdmin = () => {
+    openAdmin()
+    setAdminOpen(true)
   }
 
   const startEdit = (entry: TrainingEntry) => {
@@ -510,6 +631,7 @@ function App() {
         importInputRef={importInputRef}
         importEntries={importEntries}
         exportEntries={exportEntries}
+        openAdmin={startAdmin}
         setTheme={setTheme}
       />
 
@@ -525,6 +647,7 @@ function App() {
       <SummaryPanels
         personalBests={personalBests}
         personalBestMode={personalBestMode}
+        exerciseTypes={configuredExerciseTypes}
         periodTotals={periodTotals}
         focusSiblingControl={focusSiblingControl}
         setPersonalBestMode={setPersonalBestMode}
@@ -597,6 +720,16 @@ function App() {
           saveEdit={saveEdit}
           updateEditForm={updateEditForm}
           updateEditFormExercise={updateEditFormExercise}
+        />
+      )}
+
+      {adminOpen && (
+        <AdminSettingsModal
+          exerciseTypes={configuredExerciseTypes}
+          adminModalRef={adminModalRef}
+          adminCloseButtonRef={adminCloseButtonRef}
+          closeAdmin={closeAdmin}
+          saveExerciseTypes={saveExerciseTypes}
         />
       )}
 

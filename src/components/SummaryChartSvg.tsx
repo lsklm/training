@@ -70,7 +70,11 @@ export function SummaryChartSvg({
         ))}
 
       {chartSeries.map((series) => (
-        <g className={series.className} key={series.key}>
+        <g
+          className={series.className}
+          key={series.key}
+          style={series.color ? { color: series.color } : undefined}
+        >
           {series.bars.map((bar) => (
             <Fragment key={bar.date}>
               <rect
