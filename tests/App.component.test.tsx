@@ -332,3 +332,40 @@ test('log can filter to only entries with goal matches', async () => {
     assert.equal(getEntryRows().length, 2)
   })
 })
+
+test('log can filter entries by date range', async () => {
+  const user = userEvent.setup()
+  await renderApp([
+    {
+      id: 'old',
+      date: '2026-08-01',
+      notes: 'Older',
+    },
+    {
+      id: 'inside',
+      date: '2026-08-12',
+      running: { distanceKm: 2.8, time: '15:00' },
+    },
+    {
+      id: 'new',
+      date: '2026-08-20',
+      notes: 'Newer',
+    },
+  ])
+
+  assert.equal(getEntryRows().length, 3)
+
+  await user.type(screen.getByLabelText(/Log start date/i), '2026-08-10')
+  await user.type(screen.getByLabelText(/Log end date/i), '2026-08-15')
+
+  await waitFor(() => {
+    assert.equal(getEntryRows().length, 1)
+  })
+  assert.match(getEntryRows()[0].textContent ?? '', /12 Aug 2026/)
+
+  await user.click(screen.getByRole('button', { name: /Clear/i }))
+
+  await waitFor(() => {
+    assert.equal(getEntryRows().length, 3)
+  })
+})

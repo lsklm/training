@@ -271,6 +271,8 @@ function App() {
   const [personalBestMode, setPersonalBestMode] =
     useState<PersonalBestMode>('set')
   const [showOnlyGoalRows, setShowOnlyGoalRows] = useState(false)
+  const [logStartDate, setLogStartDate] = useState('')
+  const [logEndDate, setLogEndDate] = useState('')
   const [chartRange, setChartRange] = useState<ChartRange>(30)
   const [chartAggregation, setChartAggregation] =
     useState<ChartAggregation>('day')
@@ -356,11 +358,18 @@ function App() {
   )
 
   const visibleLogEntries = useMemo(
-    () =>
-      showOnlyGoalRows
-        ? sortedEntries.filter((entry) => hasEntryGoalHit(entry))
-        : sortedEntries,
-    [showOnlyGoalRows, sortedEntries],
+    () => {
+      const dateFilteredEntries = sortedEntries.filter(
+        (entry) =>
+          (!logStartDate || entry.date >= logStartDate) &&
+          (!logEndDate || entry.date <= logEndDate),
+      )
+
+      return showOnlyGoalRows
+        ? dateFilteredEntries.filter((entry) => hasEntryGoalHit(entry))
+        : dateFilteredEntries
+    },
+    [logEndDate, logStartDate, showOnlyGoalRows, sortedEntries],
   )
 
   const summaryChartData = useMemo(
@@ -565,10 +574,14 @@ function App() {
         entries={visibleLogEntries}
         totalEntryCount={sortedEntries.length}
         showOnlyGoalRows={showOnlyGoalRows}
+        logStartDate={logStartDate}
+        logEndDate={logEndDate}
         highlightedLogDate={highlightedLogDate}
         logRowRefs={logRowRefs}
         focusSiblingControl={focusSiblingControl}
         setShowOnlyGoalRows={setShowOnlyGoalRows}
+        setLogStartDate={setLogStartDate}
+        setLogEndDate={setLogEndDate}
         startEdit={startEdit}
         startDelete={openDelete}
       />

@@ -46,6 +46,7 @@ button:focus-visible {
   display: flex;
   align-items: center;
   justify-content: end;
+  flex-wrap: wrap;
   gap: 22px;
   margin-bottom: 10px;
 }
@@ -114,4 +115,66 @@ button:focus-visible {
   min-height: 16px;
   accent-color: var(--accent);
   box-shadow: none;
+}
+
+.log-date-filter {
+  gap: 8px;
+}
+
+.log-controls {
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 28px;
+  overflow-x: auto;
+}
+
+.log-control-group {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 8px;
+}
+
+.log-control-heading {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.log-date-filter label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.log-date-filter label span {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 750;
+}
+
+.log-date-filter input {
+  width: 148px;
+  min-height: 32px;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+.clear-filter-button {
+  min-height: 32px;
+  border-color: var(--border);
+  border-radius: 999px;
+  background: var(--card-bg);
+  color: var(--muted);
+  padding: 4px 11px;
+  box-shadow: var(--shadow-sm);
+  font-size: 12px;
+}
+
+.clear-filter-button:hover {
+  background: var(--table-hover);
+  color: var(--text-h);
+  transform: none;
 }
