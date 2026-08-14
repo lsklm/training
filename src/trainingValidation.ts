@@ -1,9 +1,17 @@
 import { parseDurationSeconds, isValidDateKey } from './dateSummaries.js'
-import { normalizeExerciseValue } from './exerciseParsing.js'
+import {
+  normalizeDistanceTimeExerciseValue,
+  normalizeExerciseValue,
+  normalizeWeightedExerciseValue,
+} from './exerciseParsing.js'
+import { normalizeRunning } from './runningParsing.js'
 import {
   trainingLogSchemaVersion,
-  type ExerciseValue,
+  type DistanceTimeExerciseValue,
+  type ExerciseEntryValue,
   type TrainingEntry,
+  type WeightedExerciseSet,
+  type WeightedExerciseValue,
 } from './entryTypes.js'
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -67,10 +75,39 @@ export const validateImportedEntries = (
         throw new Error(`${entryLabel} running time must use mm:ss or h:mm:ss.`)
       }
 
-      importedEntry.running = {
+      const sets = Array.isArray(entry.running.sets)
+        ? entry.running.sets
+        : undefined
+
+      if (
+        sets?.some(
+          (set) =>
+            !isRecord(set) ||
+            typeof set.distanceKm !== 'number' ||
+            !Number.isFinite(set.distanceKm) ||
+            set.distanceKm <= 0 ||
+            (set.time !== undefined &&
+              (typeof set.time !== 'string' ||
+                parseDurationSeconds(set.time) === null)),
+        )
+      ) {
+        throw new Error(
+          `${entryLabel} running sets need positive distance and valid time.`,
+        )
+      }
+
+      importedEntry.running = normalizeRunning({
         distanceKm: entry.running.distanceKm,
         ...(entry.running.time ? { time: entry.running.time } : {}),
-      }
+        ...(sets && sets.length > 0
+          ? {
+              sets: sets.map((set) => ({
+                distanceKm: set.distanceKm as number,
+                ...(typeof set.time === 'string' ? { time: set.time } : {}),
+              })),
+            }
+          : {}),
+      })
     }
 
     if (entry.exercises !== undefined) {
@@ -78,7 +115,7 @@ export const validateImportedEntries = (
         throw new Error(`${entryLabel} exercises must be an object.`)
       }
 
-      const exercises: Record<string, ExerciseValue> = {}
+      const exercises: Record<string, ExerciseEntryValue> = {}
 
       Object.entries(entry.exercises).forEach(([exerciseKey, value]) => {
         if (typeof value === 'number') {
@@ -98,9 +135,65 @@ export const validateImportedEntries = (
           )
         }
 
+        if ('distanceKm' in value) {
+          if (
+            typeof value.distanceKm !== 'number' ||
+            !Number.isFinite(value.distanceKm) ||
+            value.distanceKm <= 0
+          ) {
+            throw new Error(
+              `${entryLabel} exercise "${exerciseKey}" distance must be a positive number.`,
+            )
+          }
+
+          if (
+            value.time !== undefined &&
+            (typeof value.time !== 'string' ||
+              parseDurationSeconds(value.time) === null)
+          ) {
+            throw new Error(
+              `${entryLabel} exercise "${exerciseKey}" time must use mm:ss or h:mm:ss.`,
+            )
+          }
+
+          exercises[exerciseKey] = normalizeDistanceTimeExerciseValue(
+            value as DistanceTimeExerciseValue,
+          )
+          return
+        }
+
         const sets = Array.isArray(value.sets) ? value.sets : undefined
+
+        if (sets?.some((set) => isRecord(set))) {
+          const weightedSets = sets as unknown[]
+          const hasInvalidWeightedSet = weightedSets.some(
+            (set): boolean =>
+              !isRecord(set) ||
+              typeof set.reps !== 'number' ||
+              !Number.isFinite(set.reps) ||
+              set.reps <= 0 ||
+              !Number.isInteger(set.reps) ||
+              typeof set.weight !== 'number' ||
+              !Number.isFinite(set.weight) ||
+              set.weight <= 0,
+          )
+
+          if (hasInvalidWeightedSet) {
+            throw new Error(
+              `${entryLabel} exercise "${exerciseKey}" weighted sets need reps and weight.`,
+            )
+          }
+
+          exercises[exerciseKey] = normalizeWeightedExerciseValue({
+            total: typeof value.total === 'number' ? value.total : 0,
+            sets: weightedSets as WeightedExerciseSet[],
+          } satisfies WeightedExerciseValue)
+          return
+        }
+
+        const repSets = sets as number[] | undefined
         const hasInvalidSet =
-          sets?.some(
+          repSets?.some(
             (setValue) =>
               typeof setValue !== 'number' ||
               !Number.isFinite(setValue) ||
@@ -127,7 +220,7 @@ export const validateImportedEntries = (
 
         exercises[exerciseKey] = normalizeExerciseValue({
           total: value.total,
-          ...(sets && sets.length > 0 ? { sets } : {}),
+          ...(repSets && repSets.length > 0 ? { sets: repSets } : {}),
         })
       })
 
@@ -153,10 +246,7 @@ export const validateTrainingLogFile = (value: unknown): TrainingEntry[] | strin
     return 'Training log file must contain a schemaVersion and entries.'
   }
 
-  if (
-    value.schemaVersion !== trainingLogSchemaVersion &&
-    value.schemaVersion !== 1
-  ) {
+  if (![trainingLogSchemaVersion, 2, 1].includes(value.schemaVersion as number)) {
     return `Unsupported training log schema version. Expected ${trainingLogSchemaVersion}.`
   }
 

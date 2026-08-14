@@ -2,10 +2,13 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import type { TrainingForm } from '../appTypes.js'
 import {
-  getExerciseSets,
-  getExerciseValue,
-  parseDurationSeconds,
+  formatExerciseInputValue,
+  formatRunningDistanceInput,
+  formatRunningTimeInput,
+  getNonRunningExerciseTypes,
+  normalizeExerciseValue,
   parseExerciseInput,
+  parseRunningInput,
 } from '../trainingData.js'
 import type { ExerciseType, TrainingEntry } from '../trainingData.js'
 import { today } from '../formatters.js'
@@ -17,7 +20,7 @@ const defaultForm = (exerciseTypes: ExerciseType[]): TrainingForm => ({
   runningDistance: '',
   runningTime: '',
   exercises: Object.fromEntries(
-    exerciseTypes.map((exercise) => [exercise.key, '']),
+    getNonRunningExerciseTypes(exerciseTypes).map((exercise) => [exercise.key, '']),
   ),
   notes: '',
 })
@@ -29,7 +32,7 @@ const buildEntry = (
 ): TrainingEntry | string => {
   const hasRun = entryForm.runningDistance !== '' || entryForm.runningTime !== ''
   const activeExerciseKeys = new Set(
-    exerciseTypes.map((exercise) => exercise.key),
+    getNonRunningExerciseTypes(exerciseTypes).map((exercise) => exercise.key),
   )
   const exerciseEntries = Object.entries(entryForm.exercises).filter(
     ([exerciseKey, value]) => activeExerciseKeys.has(exerciseKey) && value !== '',
@@ -41,12 +44,10 @@ const buildEntry = (
     return 'Add at least one training value or note.'
   }
 
-  if (hasRun && (!entryForm.runningDistance || !entryForm.runningTime)) {
-    return 'Add both running distance and time.'
-  }
+  const running = parseRunningInput(entryForm.runningDistance, entryForm.runningTime)
 
-  if (hasRun && parseDurationSeconds(entryForm.runningTime) === null) {
-    return 'Use mm:ss or h:mm:ss for running time.'
+  if (typeof running === 'string') {
+    return running
   }
 
   const entry: TrainingEntry = {
@@ -54,24 +55,24 @@ const buildEntry = (
     date: entryForm.date,
   }
 
-  if (hasRun) {
-    entry.running = {
-      distanceKm: Number(entryForm.runningDistance),
-      time: entryForm.runningTime,
-    }
+  if (running) {
+    entry.running = running
   }
 
   if (hasExercises) {
     const exercises: TrainingEntry['exercises'] = {}
 
     for (const [exerciseKey, value] of exerciseEntries) {
-      const parsedExercise = parseExerciseInput(value)
+      const exerciseKind =
+        exerciseTypes.find((exercise) => exercise.key === exerciseKey)?.kind ??
+        'sets'
+      const parsedExercise = parseExerciseInput(value, exerciseKind)
 
       if (typeof parsedExercise === 'string') {
         return parsedExercise
       }
 
-      if (parsedExercise && parsedExercise.total > 0) {
+      if (parsedExercise && normalizeExerciseValue(parsedExercise).total > 0) {
         exercises[exerciseKey] = parsedExercise
       }
     }
@@ -97,14 +98,12 @@ const entryToForm = (
   exerciseTypes: ExerciseType[],
 ): TrainingForm => ({
   date: entry.date,
-  runningDistance: entry.running?.distanceKm.toString() ?? '',
-  runningTime: entry.running?.time ?? '',
+  runningDistance: formatRunningDistanceInput(entry.running),
+  runningTime: formatRunningTimeInput(entry.running),
   exercises: Object.fromEntries(
-    exerciseTypes.map((exercise) => [
+    getNonRunningExerciseTypes(exerciseTypes).map((exercise) => [
       exercise.key,
-      getExerciseSets(entry, exercise.key)?.join(',') ||
-        getExerciseValue(entry, exercise.key)?.toString() ||
-        '',
+      formatExerciseInputValue(entry, exercise.key, exercise.kind),
     ]),
   ),
   notes: entry.notes ?? '',

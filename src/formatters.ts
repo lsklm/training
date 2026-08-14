@@ -2,8 +2,12 @@ import {
   calculatePaceSeconds,
   dateKeyFromDate,
   formatDurationSeconds,
+  getDistanceTimeExerciseValue,
+  getExerciseValue,
+  getWeightedExerciseSets,
   parseEntryDate,
 } from './trainingData.js'
+import type { ExerciseType, TrainingEntry } from './trainingData.js'
 
 export const today = () => dateKeyFromDate(new Date())
 
@@ -39,8 +43,59 @@ export const formatBackupDate = () => today().replaceAll('-', '')
 export const formatStatValue = (value: number, unit: string) =>
   `${value.toLocaleString(undefined, { maximumFractionDigits: 2 })}${unit ? ` ${unit}` : ''}`
 
+export const formatRunningDetails = (running: TrainingEntry['running']) =>
+  running?.sets && running.sets.length > 1
+    ? `Runs: ${running.sets
+        .map(
+          (set) =>
+            `${formatStatValue(set.distanceKm, 'km')}${
+              set.time ? ` ${set.time}` : ''
+            }`,
+        )
+        .join(', ')}`
+    : ''
+
 export const formatExerciseSets = (sets?: number[]) =>
   sets && sets.length > 1 ? `Sets: ${sets.join(', ')}` : ''
+
+export const formatExerciseDetails = (
+  source: { exercises?: TrainingEntry['exercises'] },
+  exercise: ExerciseType,
+  sets?: number[],
+) => {
+  if (exercise.kind === 'weightedSets') {
+    const weightedSets = getWeightedExerciseSets(source, exercise.key)
+
+    return weightedSets && weightedSets.length > 0
+      ? `Sets: ${weightedSets
+          .map((set) => `${set.reps} x ${set.weight}`)
+          .join(', ')}`
+      : ''
+  }
+
+  return formatExerciseSets(sets)
+}
+
+export const formatExerciseDisplayValue = (
+  source: { exercises?: TrainingEntry['exercises'] },
+  exercise: ExerciseType,
+) => {
+  if (exercise.kind === 'distanceTime') {
+    const distanceTime = getDistanceTimeExerciseValue(source, exercise.key)
+
+    return distanceTime
+      ? `${formatStatValue(distanceTime.distanceKm, 'km')}${
+          distanceTime.time ? ` ${distanceTime.time}` : ''
+        }`
+      : ''
+  }
+
+  const value = getExerciseValue(source, exercise.key)
+
+  return value
+    ? formatStatValue(value, exercise.kind === 'weightedSets' ? 'kg' : '')
+    : ''
+}
 
 export const formatChartBarValue = (value: number, unit: string) =>
   unit

@@ -105,7 +105,14 @@ test('API middleware writes normalized summarized entries', async () => {
             {
                 id: 'morning',
                 date: '2026-08-12',
-                running: { distanceKm: 4, time: '21:00' },
+                running: {
+                    distanceKm: 4,
+                    time: '21:00',
+                    sets: [
+                        { distanceKm: 2.8, time: '15:00' },
+                        { distanceKm: 1.2, time: '6:00' },
+                    ],
+                },
                 exercises: {
                     pushUps: { total: 70, sets: [40, 30] },
                     pullUps: { total: 4 },
@@ -116,7 +123,7 @@ test('API middleware writes normalized summarized entries', async () => {
         assert.equal(apiCall.response.statusCode, 200);
         assert.deepEqual(apiCall.json, expectedEntries);
         assert.deepEqual(savedEntries, {
-            schemaVersion: 2,
+            schemaVersion: 3,
             entries: expectedEntries,
         });
     }
@@ -138,7 +145,7 @@ test('API middleware writes data atomically through a temporary file', async () 
         const savedEntries = JSON.parse(await readFile(apiCall.dataFilePath, 'utf8'));
         assert.equal(apiCall.response.statusCode, 200);
         assert.deepEqual(savedEntries, {
-            schemaVersion: 2,
+            schemaVersion: 3,
             entries: nextEntries,
         });
         assert.deepEqual(tempDirFiles, ['training-log.json']);
@@ -149,7 +156,7 @@ test('API middleware writes data atomically through a temporary file', async () 
 });
 test('API middleware accepts versioned training log file writes', async () => {
     const apiCall = await callApi('PUT', JSON.stringify({
-        schemaVersion: 2,
+        schemaVersion: 3,
         entries: [
             {
                 id: 'entry-1',
@@ -170,7 +177,7 @@ test('API middleware accepts versioned training log file writes', async () => {
         assert.equal(apiCall.response.statusCode, 200);
         assert.deepEqual(apiCall.json, expectedEntries);
         assert.deepEqual(savedLogFile, {
-            schemaVersion: 2,
+            schemaVersion: 3,
             entries: expectedEntries,
         });
     }
@@ -186,7 +193,7 @@ test('API middleware rejects unsupported training log schema versions', async ()
     try {
         assert.equal(apiCall.response.statusCode, 400);
         assert.deepEqual(apiCall.json, {
-            error: 'Unsupported training log schema version. Expected 2.',
+            error: 'Unsupported training log schema version. Expected 3.',
         });
     }
     finally {
@@ -221,7 +228,7 @@ test('API middleware creates timestamped backup before backup-enabled writes', a
         assert.match(backupFiles[0], /^training-log-\d{17}-import\.json$/);
         assert.deepEqual(backupContent, existingEntries);
         assert.deepEqual(savedEntries, {
-            schemaVersion: 2,
+            schemaVersion: 3,
             entries: nextEntries,
         });
     }

@@ -2,9 +2,14 @@ import type { MutableRefObject } from 'react'
 import {
   exerciseTypes,
   getExerciseSets,
-  getExerciseValue,
+  getNonRunningExerciseTypes,
 } from '../trainingData.js'
-import { formatDate, formatExerciseSets } from '../formatters.js'
+import {
+  formatDate,
+  formatExerciseDetails,
+  formatExerciseDisplayValue,
+  formatRunningDetails,
+} from '../formatters.js'
 import type {
   ImportPreview,
   ImportPreviewCounts,
@@ -70,7 +75,7 @@ export function ImportPreviewModal({
                 <th scope="col">Date</th>
                 <th className="numeric" scope="col">Distance</th>
                 <th className="numeric" scope="col">Run time</th>
-                {exerciseTypes.map((exercise) => (
+                {getNonRunningExerciseTypes(exerciseTypes).map((exercise) => (
                   <th className="numeric" key={exercise.key} scope="col">
                     {exercise.label}
                   </th>
@@ -79,7 +84,10 @@ export function ImportPreviewModal({
               </tr>
             </thead>
             <tbody>
-              {importPreview.rows.map((row, index) => (
+              {importPreview.rows.map((row, index) => {
+                const runningDetails = formatRunningDetails(row.entry.running)
+
+                return (
                 <tr key={`${row.entry.date}-${row.action}-${index}`}>
                   <td>
                     <span className={`import-action ${row.action}`}>
@@ -91,21 +99,41 @@ export function ImportPreviewModal({
                       {formatDate(row.entry.date)}
                     </time>
                   </td>
-                  <td className="numeric">
-                    {row.entry.running
-                      ? `${row.entry.running.distanceKm.toLocaleString()} km`
-                      : ''}
+                  <td
+                    className={`numeric${runningDetails ? ' has-multiple-sets' : ''}`}
+                  >
+                    {row.entry.running ? (
+                      <span
+                        className="exercise-total-wrap"
+                        tabIndex={runningDetails ? 0 : undefined}
+                      >
+                        <span className="exercise-total">
+                          {`${row.entry.running.distanceKm.toLocaleString()} km`}
+                        </span>
+                        {runningDetails && (
+                          <span className="set-tooltip" role="tooltip">
+                            {runningDetails}
+                          </span>
+                        )}
+                      </span>
+                    ) : (
+                      ''
+                    )}
                   </td>
                   <td className="numeric">{row.entry.running?.time ?? ''}</td>
-                  {exerciseTypes.map((exercise) => {
+                  {getNonRunningExerciseTypes(exerciseTypes).map((exercise) => {
                     const exerciseSets = getExerciseSets(
                       row.entry,
                       exercise.key,
                     )
-                    const exerciseSetsTooltip = formatExerciseSets(exerciseSets)
-                    const exerciseValue = getExerciseValue(
+                    const exerciseSetsTooltip = formatExerciseDetails(
                       row.entry,
-                      exercise.key,
+                      exercise,
+                      exerciseSets,
+                    )
+                    const exerciseValue = formatExerciseDisplayValue(
+                      row.entry,
+                      exercise,
                     )
 
                     return (
@@ -119,7 +147,7 @@ export function ImportPreviewModal({
                             tabIndex={exerciseSetsTooltip ? 0 : undefined}
                           >
                             <span className="exercise-total">
-                              {exerciseValue.toLocaleString()}
+                              {exerciseValue}
                             </span>
                             {exerciseSetsTooltip && (
                               <span className="set-tooltip" role="tooltip">
@@ -135,7 +163,8 @@ export function ImportPreviewModal({
                   })}
                   <td className="note-cell">{row.entry.notes ?? ''}</td>
                 </tr>
-              ))}
+                )
+              })}
             </tbody>
           </table>
         </div>

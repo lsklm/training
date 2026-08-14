@@ -2,9 +2,21 @@ import type {
   FormEvent,
   MutableRefObject,
 } from 'react'
-import { exerciseTypes } from '../trainingData.js'
+import { exerciseTypes, getNonRunningExerciseTypes } from '../trainingData.js'
 import type { TrainingEntry } from '../trainingData.js'
 import type { TrainingForm } from '../appTypes.js'
+
+const getExercisePlaceholder = (kind: string) => {
+  if (kind === 'weightedSets') {
+    return '90,95,20*60'
+  }
+
+  if (kind === 'distanceTime') {
+    return '4.2,20:10'
+  }
+
+  return 'total or 5,6,7,8'
+}
 
 type EditEntryModalProps = {
   entry: TrainingEntry
@@ -63,10 +75,9 @@ export function EditEntryModal({
           <label>
             <span>Run km</span>
             <input
-              type="number"
-              min="0"
-              step="0.01"
+              type="text"
               inputMode="decimal"
+              placeholder="km or 3.2,2.1"
               value={editForm.runningDistance}
               onChange={(event) =>
                 updateEditForm('runningDistance', event.target.value)
@@ -79,7 +90,7 @@ export function EditEntryModal({
             <input
               type="text"
               inputMode="numeric"
-              placeholder="mm:ss or h:mm:ss"
+              placeholder="15:00 or 15:00,10:30"
               value={editForm.runningTime}
               onChange={(event) =>
                 updateEditForm('runningTime', event.target.value)
@@ -87,13 +98,13 @@ export function EditEntryModal({
             />
           </label>
 
-          {exerciseTypes.map((exercise) => (
+          {getNonRunningExerciseTypes(exerciseTypes).map((exercise) => (
             <label key={exercise.key}>
               <span>{exercise.label}</span>
               <input
                 type="text"
                 inputMode="numeric"
-                placeholder="total or 5,6,7,8"
+                placeholder={getExercisePlaceholder(exercise.kind)}
                 value={editForm.exercises[exercise.key] ?? ''}
                 onChange={(event) =>
                   updateEditFormExercise(exercise.key, event.target.value)

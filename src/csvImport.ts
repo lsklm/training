@@ -1,5 +1,30 @@
-import { parseDurationSeconds, isValidDateKey } from './dateSummaries.js'
-import { exerciseTypes, type TrainingEntry } from './entryTypes.js'
+import { isValidDateKey, sumDistance } from './dateSummaries.js'
+import { normalizeExerciseValue, parseExerciseInput } from './exerciseParsing.js'
+import { parseRunningInput } from './runningParsing.js'
+import {
+  exerciseTypes,
+  type ExerciseKind,
+  type ExerciseType,
+  type TrainingEntry,
+} from './entryTypes.js'
+
+const parseDistanceOnlyRunning = (value: string): TrainingEntry['running'] | null => {
+  const distances = value.split('+').map((part) => Number(part.trim()))
+
+  if (
+    distances.length === 0 ||
+    distances.some((distance) => !Number.isFinite(distance) || distance <= 0)
+  ) {
+    return null
+  }
+
+  return {
+    distanceKm: distances.reduce((total, distance) => sumDistance(total, distance), 0),
+    ...(distances.length > 1
+      ? { sets: distances.map((distanceKm) => ({ distanceKm })) }
+      : {}),
+  }
+}
 
 const normalizeHeader = (header: string) =>
   header.toLowerCase().replace(/[^a-z0-9]/g, '')
@@ -35,8 +60,35 @@ const parseCsvNumber = (value: string) => {
   return Number.isFinite(parsedValue) ? parsedValue : null
 }
 
+const createExerciseKey = (label: string, existingKeys: Set<string>) => {
+  const baseKey =
+    label
+      .trim()
+      .replace(/[^a-zA-Z0-9]+(.)/g, (_match, character: string) =>
+        character.toUpperCase(),
+      )
+      .replace(/^[^a-zA-Z]+/, '')
+      .replace(/[^a-zA-Z0-9]/g, '')
+      .replace(/^./, (character) => character.toLowerCase()) || 'exercise'
+  let key = baseKey
+  let suffix = 2
+
+  while (existingKeys.has(key)) {
+    key = `${baseKey}${suffix}`
+    suffix += 1
+  }
+
+  existingKeys.add(key)
+  return key
+}
+
 const parseCsvRows = (csvText: string) => {
-  const delimiter = csvText.split('\n')[0]?.includes(';') ? ';' : ','
+  const firstLine = csvText.split('\n')[0] ?? ''
+  const delimiter = firstLine.includes('\t')
+    ? '\t'
+    : firstLine.includes(';')
+      ? ';'
+      : ','
   const rows: string[][] = []
   let currentCell = ''
   let currentRow: string[] = []
@@ -88,7 +140,97 @@ const parseCsvRows = (csvText: string) => {
   return rows
 }
 
-export const parseCsvEntries = (csvText: string): TrainingEntry[] => {
+const inferExerciseKind = (values: string[]): ExerciseKind => {
+  if (
+    values.some(
+      (value) =>
+        /[()*+]/.test(value) &&
+        typeof parseExerciseInput(value, 'weightedSets') !== 'string',
+    )
+  ) {
+    return 'weightedSets'
+  }
+
+  if (
+    values.some(
+      (value) =>
+        value.includes(':') &&
+        typeof parseExerciseInput(value, 'distanceTime') !== 'string',
+    )
+  ) {
+    return 'distanceTime'
+  }
+
+  return 'sets'
+}
+
+const discoverExerciseTypes = (
+  headers: string[],
+  rows: string[][],
+  sourceExerciseTypes: ExerciseType[],
+) => {
+  const configuredHeaderKeys = new Set(
+    sourceExerciseTypes.flatMap((exercise) => [
+      normalizeHeader(exercise.label),
+      normalizeHeader(exercise.key),
+    ]),
+  )
+  const reservedHeaderKeys = new Set(
+    ['', 'date', 'runkm', 'rundistance', 'distance', 'time', 'runtime', 'notes', 'note'],
+  )
+  const existingKeys = new Set(sourceExerciseTypes.map((exercise) => exercise.key))
+
+  return headers.flatMap<ExerciseType>((header, index) => {
+    const normalizedHeader = normalizeHeader(header)
+
+    if (
+      reservedHeaderKeys.has(normalizedHeader) ||
+      configuredHeaderKeys.has(normalizedHeader)
+    ) {
+      return []
+    }
+
+    const values = rows
+      .map((row) => (row[index] ?? '').trim())
+      .filter((value) => value !== '')
+
+    if (values.length === 0) {
+      return []
+    }
+
+    return [
+      {
+        key: createExerciseKey(header, existingKeys),
+        label: header.trim(),
+        kind: inferExerciseKind(values),
+      },
+    ]
+  })
+}
+
+const getColumnValues = (rows: string[][], columnIndex: number) =>
+  rows.map((row) => (row[columnIndex] ?? '').trim()).filter((value) => value !== '')
+
+const inferExerciseKindForValues = (
+  currentKind: ExerciseKind,
+  values: string[],
+) => {
+  const inferredKind = inferExerciseKind(values)
+
+  if (currentKind === 'sets' && inferredKind !== 'sets') {
+    return inferredKind
+  }
+
+  return currentKind
+}
+
+export const parseCsvEntries = (
+  csvText: string,
+  options?: {
+    onExerciseTypesDiscovered?: (discoveredExerciseTypes: ExerciseType[]) => void
+    onExerciseTypesChanged?: (nextExerciseTypes: ExerciseType[]) => void
+  },
+): TrainingEntry[] => {
   const [headers, ...rows] = parseCsvRows(csvText)
 
   if (!headers || rows.length === 0) {
@@ -107,6 +249,36 @@ export const parseCsvEntries = (csvText: string): TrainingEntry[] => {
   const distanceIndex = getColumnIndex(['run km', 'run distance', 'distance'])
   const timeIndex = getColumnIndex(['time', 'run time'])
   const notesIndex = getColumnIndex(['notes', 'note'])
+  const discoveredExerciseTypes = discoverExerciseTypes(headers, rows, exerciseTypes)
+  const sourceExerciseTypes = [...exerciseTypes, ...discoveredExerciseTypes].map(
+    (exercise) => {
+      const exerciseIndex = getColumnIndex([exercise.label, exercise.key])
+
+      if (exerciseIndex === undefined) {
+        return exercise
+      }
+
+      return {
+        ...exercise,
+        kind: inferExerciseKindForValues(
+          exercise.kind,
+          getColumnValues(rows, exerciseIndex),
+        ),
+      }
+    },
+  )
+
+  if (discoveredExerciseTypes.length > 0) {
+    options?.onExerciseTypesDiscovered?.(discoveredExerciseTypes)
+  }
+  if (
+    discoveredExerciseTypes.length > 0 ||
+    sourceExerciseTypes.some(
+      (exercise, index) => exercise.kind !== exerciseTypes[index]?.kind,
+    )
+  ) {
+    options?.onExerciseTypesChanged?.(sourceExerciseTypes)
+  }
 
   return rows.flatMap((row, index) => {
     const entryLabel = `CSV row ${index + 2}`
@@ -120,40 +292,58 @@ export const parseCsvEntries = (csvText: string): TrainingEntry[] => {
       id: crypto.randomUUID(),
       date,
     }
-    const distance =
-      distanceIndex !== undefined ? parseCsvNumber(row[distanceIndex] ?? '') : null
+    const distanceValue =
+      distanceIndex !== undefined ? (row[distanceIndex] ?? '').trim() : ''
+    const normalizedDistanceValue =
+      distanceValue.includes('+') || distanceValue.includes('.')
+        ? distanceValue
+        : distanceValue.replace(',', '.')
     const time = timeIndex !== undefined ? (row[timeIndex] ?? '').trim() : ''
 
-    if (distance !== null || time) {
-      if (distance === null || distance <= 0) {
-        throw new Error(`${entryLabel} running distance must be a positive number.`)
+    if (distanceValue || time) {
+      const running = time
+        ? parseRunningInput(normalizedDistanceValue, time)
+        : parseDistanceOnlyRunning(normalizedDistanceValue)
+
+      if (typeof running === 'string' || !running) {
+        throw new Error(
+          `${entryLabel} ${
+            typeof running === 'string'
+              ? running
+              : 'running distance and time are required.'
+          }`,
+        )
       }
 
-      if (time && parseDurationSeconds(time) === null) {
-        throw new Error(`${entryLabel} running time must use mm:ss or h:mm:ss.`)
-      }
-
-      importedEntry.running = {
-        distanceKm: distance,
-        ...(time ? { time } : {}),
-      }
+      importedEntry.running = running
     }
 
     const exercises = Object.fromEntries(
-      exerciseTypes.flatMap((exercise) => {
+      sourceExerciseTypes.flatMap((exercise) => {
         const exerciseIndex = getColumnIndex([exercise.label, exercise.key])
-        const count =
-          exerciseIndex !== undefined ? parseCsvNumber(row[exerciseIndex] ?? '') : null
+        const rawExerciseValue =
+          exerciseIndex !== undefined ? (row[exerciseIndex] ?? '').trim() : ''
 
-        if (count === null) {
+        if (!rawExerciseValue) {
           return []
         }
 
-        if (count < 0 || !Number.isInteger(count)) {
-          throw new Error(`${entryLabel} ${exercise.label} must be a whole number.`)
+        const count =
+          exercise.kind === 'sets' ? parseCsvNumber(rawExerciseValue) : null
+        const parsedExercise =
+          count !== null && Number.isInteger(count) && count >= 0
+            ? { total: count }
+            : parseExerciseInput(rawExerciseValue, exercise.kind)
+
+        if (typeof parsedExercise === 'string') {
+          throw new Error(`${entryLabel} ${exercise.label}: ${parsedExercise}`)
         }
 
-        return [[exercise.key, { total: count }]]
+        if (!parsedExercise || normalizeExerciseValue(parsedExercise).total <= 0) {
+          return []
+        }
+
+        return [[exercise.key, parsedExercise]]
       }),
     )
 

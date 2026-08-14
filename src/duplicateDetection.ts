@@ -1,7 +1,7 @@
 import { normalizeEntry } from './dateSummaries.js'
 import {
   getEntryExercises,
-  normalizeExerciseValue,
+  normalizeExerciseEntryValue,
 } from './exerciseParsing.js'
 import type {
   ImportPreviewRow,
@@ -13,8 +13,8 @@ const getDuplicateKey = (entry: TrainingEntry) => {
   const exerciseKey = Object.entries(getEntryExercises(normalizedEntry))
     .sort(([firstKey], [secondKey]) => firstKey.localeCompare(secondKey))
     .map(([exerciseKey, value]) => {
-      const normalizedValue = normalizeExerciseValue(value)
-      return `${exerciseKey}:${normalizedValue.total}:${normalizedValue.sets?.join(',') ?? ''}`
+      const normalizedValue = normalizeExerciseEntryValue(value)
+      return `${exerciseKey}:${JSON.stringify(normalizedValue)}`
     })
     .join(',')
 
@@ -22,6 +22,7 @@ const getDuplicateKey = (entry: TrainingEntry) => {
     normalizedEntry.date,
     normalizedEntry.running?.distanceKm ?? '',
     normalizedEntry.running?.time ?? '',
+    JSON.stringify(normalizedEntry.running?.sets ?? []),
     exerciseKey,
     normalizedEntry.notes ?? '',
   ].join('|')

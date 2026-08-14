@@ -1,7 +1,11 @@
 import { useState } from 'react'
 import type { FormEvent, MutableRefObject } from 'react'
-import type { ExerciseType } from '../trainingData.js'
-import { parseDurationSeconds } from '../trainingData.js'
+import type { ExerciseKind, ExerciseType } from '../trainingData.js'
+import {
+  getNonRunningExerciseTypes,
+  isRunningExercise,
+  parseDurationSeconds,
+} from '../trainingData.js'
 import type { GoalSettings } from '../appTypes.js'
 
 type AdminSettingsModalProps = {
@@ -51,13 +55,15 @@ export function AdminSettingsModal({
       goalSettings.runBenchmark.distanceToleranceKm.toString(),
     runTime: goalSettings.runBenchmark.time,
     exercises: Object.fromEntries(
-      exerciseTypes.map((exercise) => [
+      getNonRunningExerciseTypes(exerciseTypes).map((exercise) => [
         exercise.key,
         goalSettings.exercises[exercise.key]?.toString() ?? '',
       ]),
     ),
   })
   const [newExerciseLabel, setNewExerciseLabel] = useState('')
+  const [newExerciseKind, setNewExerciseKind] =
+    useState<ExerciseKind>('sets')
   const [error, setError] = useState('')
 
   const updateDraftExercise = (
@@ -67,6 +73,18 @@ export function AdminSettingsModal({
     setDraftExercises((current) =>
       current.map((exercise) =>
         exercise.key === exerciseKey ? { ...exercise, label: value } : exercise,
+      ),
+    )
+    setError('')
+  }
+
+  const updateDraftExerciseKind = (
+    exerciseKey: string,
+    kind: ExerciseKind,
+  ) => {
+    setDraftExercises((current) =>
+      current.map((exercise) =>
+        exercise.key === exerciseKey ? { ...exercise, kind } : exercise,
       ),
     )
     setError('')
@@ -87,7 +105,7 @@ export function AdminSettingsModal({
 
     setDraftExercises((current) => [
       ...current,
-      { key, label },
+      { key, label, kind: newExerciseKind },
     ])
     setNewExerciseLabel('')
     setError('')
@@ -129,6 +147,7 @@ export function AdminSettingsModal({
     const normalizedExercises = draftExercises.map((exercise) => ({
       key: exercise.key,
       label: exercise.label.trim(),
+      kind: isRunningExercise(exercise) ? 'distanceTime' : exercise.kind,
     }))
     const hasEmptyLabel = normalizedExercises.some((exercise) => !exercise.label)
 
@@ -162,7 +181,7 @@ export function AdminSettingsModal({
     const exerciseGoals: Record<string, number> = {}
     let hasInvalidExerciseGoal = false
 
-    normalizedExercises.forEach((exercise) => {
+    getNonRunningExerciseTypes(normalizedExercises).forEach((exercise) => {
       const value = draftGoalSettings.exercises[exercise.key]?.trim() ?? ''
 
       if (!value) {
@@ -229,15 +248,34 @@ export function AdminSettingsModal({
                     <input
                       type="text"
                       value={exercise.label}
+                      disabled={isRunningExercise(exercise)}
                       onChange={(event) =>
                         updateDraftExercise(exercise.key, event.target.value)
                       }
                     />
                   </label>
+                  <label>
+                    <span>Type</span>
+                    <select
+                      value={exercise.kind}
+                      disabled={isRunningExercise(exercise)}
+                      onChange={(event) =>
+                        updateDraftExerciseKind(
+                          exercise.key,
+                          event.target.value as ExerciseKind,
+                        )
+                      }
+                    >
+                      <option value="sets">Sets</option>
+                      <option value="weightedSets">Sets + weight</option>
+                      <option value="distanceTime">Distance + time</option>
+                    </select>
+                  </label>
                   <button
                     type="button"
                     className="danger-button icon-button admin-remove-button"
                     aria-label={`Remove ${exercise.label}`}
+                    disabled={isRunningExercise(exercise)}
                     title="Remove"
                     onClick={() => removeExercise(exercise.key)}
                   >
@@ -264,6 +302,20 @@ export function AdminSettingsModal({
                     setError('')
                   }}
                 />
+              </label>
+              <label>
+                <span>Type</span>
+                <select
+                  value={newExerciseKind}
+                  onChange={(event) => {
+                    setNewExerciseKind(event.target.value as ExerciseKind)
+                    setError('')
+                  }}
+                >
+                  <option value="sets">Sets</option>
+                  <option value="weightedSets">Sets + weight</option>
+                  <option value="distanceTime">Distance + time</option>
+                </select>
               </label>
               <button type="button" onClick={addExercise}>
                 Add
@@ -314,7 +366,7 @@ export function AdminSettingsModal({
             </div>
             {draftExercises.length > 0 && (
               <div className="admin-exercise-goals">
-                {draftExercises.map((exercise) => (
+                {getNonRunningExerciseTypes(draftExercises).map((exercise) => (
                   <label key={exercise.key}>
                     <span>{exercise.label}</span>
                     <input

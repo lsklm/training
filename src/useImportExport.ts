@@ -7,7 +7,7 @@ import {
   parseCsvEntries,
   validateTrainingLogFile,
 } from './trainingData.js'
-import type { TrainingEntry } from './trainingData.js'
+import type { ExerciseType, TrainingEntry } from './trainingData.js'
 import type {
   ImportPreview,
   ImportPreviewCounts,
@@ -24,6 +24,7 @@ type UseImportExportOptions = {
   entries: TrainingEntry[]
   saveEntries: SaveEntries
   setSaveStatus: (status: SaveStatus) => void
+  saveExerciseTypes: (exerciseTypes: ExerciseType[]) => void
 }
 
 const emptyImportPreviewCounts = (): ImportPreviewCounts => ({
@@ -32,10 +33,29 @@ const emptyImportPreviewCounts = (): ImportPreviewCounts => ({
   skip: 0,
 })
 
+const looksLikeCsv = (fileName: string, fileType: string, fileText: string) => {
+  if (fileName.toLowerCase().endsWith('.csv') || fileType === 'text/csv') {
+    return true
+  }
+
+  const trimmedText = fileText.trimStart()
+
+  if (trimmedText.startsWith('{') || trimmedText.startsWith('[')) {
+    return false
+  }
+
+  const firstNonEmptyLine = fileText
+    .split(/\r?\n/)
+    .find((line) => line.trim() !== '')
+
+  return Boolean(firstNonEmptyLine?.includes(',') || firstNonEmptyLine?.includes(';'))
+}
+
 export function useImportExport({
   entries,
   saveEntries,
   setSaveStatus,
+  saveExerciseTypes,
 }: UseImportExportOptions) {
   const [importPreview, setImportPreview] = useState<ImportPreview | null>(null)
 
@@ -78,9 +98,14 @@ export function useImportExport({
 
     try {
       const fileText = await file.text()
+      let nextExerciseTypes: ExerciseType[] | null = null
       const importedEntries =
-        file.name.toLowerCase().endsWith('.csv') || file.type === 'text/csv'
-          ? parseCsvEntries(fileText)
+        looksLikeCsv(file.name, file.type, fileText)
+          ? parseCsvEntries(fileText, {
+              onExerciseTypesChanged: (changedExerciseTypes) => {
+                nextExerciseTypes = changedExerciseTypes
+              },
+            })
           : validateTrainingLogFile(JSON.parse(fileText) as unknown)
 
       if (typeof importedEntries === 'string') {
@@ -89,6 +114,10 @@ export function useImportExport({
           message: importedEntries,
         })
         return
+      }
+
+      if (nextExerciseTypes) {
+        saveExerciseTypes(nextExerciseTypes)
       }
 
       setImportPreview({

@@ -1,6 +1,18 @@
 import type { FormEvent } from 'react'
-import { exerciseTypes } from '../trainingData.js'
+import { exerciseTypes, getNonRunningExerciseTypes } from '../trainingData.js'
 import type { TrainingForm } from '../appTypes.js'
+
+const getExercisePlaceholder = (kind: string) => {
+  if (kind === 'weightedSets') {
+    return '90,95,20*60'
+  }
+
+  if (kind === 'distanceTime') {
+    return '4.2,20:10'
+  }
+
+  return 'total or 5,6,7,8'
+}
 
 type EntryFormProps = {
   form: TrainingForm
@@ -40,11 +52,9 @@ export function EntryForm({
             <label>
               <span>Run distance</span>
               <input
-                type="number"
-                min="0"
-                step="0.01"
+                type="text"
                 inputMode="decimal"
-                placeholder="km"
+                placeholder="km or 3.2,2.1"
                 value={form.runningDistance}
                 onChange={(event) =>
                   updateForm('runningDistance', event.target.value)
@@ -57,7 +67,7 @@ export function EntryForm({
               <input
                 type="text"
                 inputMode="numeric"
-                placeholder="mm:ss or h:mm:ss"
+                placeholder="15:00 or 15:00,10:30"
                 value={form.runningTime}
                 onChange={(event) =>
                   updateForm('runningTime', event.target.value)
@@ -65,13 +75,13 @@ export function EntryForm({
               />
             </label>
 
-            {exerciseTypes.map((exercise) => (
+            {getNonRunningExerciseTypes(exerciseTypes).map((exercise) => (
               <label key={exercise.key}>
                 <span>{exercise.label}</span>
                 <input
                   type="text"
                   inputMode="numeric"
-                  placeholder="total or 5,6,7,8"
+                  placeholder={getExercisePlaceholder(exercise.kind)}
                   value={form.exercises[exercise.key] ?? ''}
                   onChange={(event) =>
                     updateFormExercise(exercise.key, event.target.value)

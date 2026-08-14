@@ -3,8 +3,12 @@ import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
 import {
   defaultExerciseTypes,
   exerciseTypes,
+  getNonRunningExerciseTypes,
+  getDistanceTimeExerciseValue,
   getExerciseSets,
   getExerciseValue,
+  getWeightedExerciseSets,
+  isRunningExercise,
   getMonthStart,
   getWeekStart,
   parseDurationSeconds,
@@ -71,7 +75,11 @@ const isExerciseType = (value: unknown): value is ExerciseType => {
     typeof candidate.key === 'string' &&
     candidate.key.trim() !== '' &&
     typeof candidate.label === 'string' &&
-    candidate.label.trim() !== ''
+    candidate.label.trim() !== '' &&
+    (candidate.kind === undefined ||
+      candidate.kind === 'sets' ||
+      candidate.kind === 'weightedSets' ||
+      candidate.kind === 'distanceTime')
   )
 }
 
@@ -96,11 +104,15 @@ const getStoredExerciseTypes = () => {
         {
           key: exercise.key.trim(),
           label: exercise.label.trim(),
+          kind: exercise.kind ?? 'sets',
         },
       ]
     })
 
-    return validatedExerciseTypes
+    return [
+      defaultExerciseTypes[0],
+      ...validatedExerciseTypes.filter((exercise) => !isRunningExercise(exercise)),
+    ]
   } catch {
     return defaultExerciseTypes
   }
@@ -164,7 +176,12 @@ const getStoredGoalSettings = () => {
 }
 
 const emptyExerciseTotals = (sourceExerciseTypes: ExerciseType[]) =>
-  Object.fromEntries(sourceExerciseTypes.map((exercise) => [exercise.key, 0]))
+  Object.fromEntries(
+    getNonRunningExerciseTypes(sourceExerciseTypes).map((exercise) => [
+      exercise.key,
+      0,
+    ]),
+  )
 
 const emptyTotals = (sourceExerciseTypes: ExerciseType[]): PeriodTotals => ({
   distance: 0,
@@ -189,7 +206,7 @@ const getTotalsBetween = (
     totals.runTimeSeconds += entry.running?.time
       ? (parseDurationSeconds(entry.running.time) ?? 0)
       : 0
-    sourceExerciseTypes.forEach((exercise) => {
+    getNonRunningExerciseTypes(sourceExerciseTypes).forEach((exercise) => {
       totals.exercises[exercise.key] =
         getExerciseValue(totals, exercise.key) +
         getExerciseValue(entry, exercise.key)
@@ -258,10 +275,23 @@ const getPersonalBests = (
     null,
   )
 
-  const exerciseBests = sourceExerciseTypes.map((exercise) => {
+  const exerciseBests = getNonRunningExerciseTypes(sourceExerciseTypes).map((exercise) => {
     const getExerciseBestValue = (entry: TrainingEntry) => {
+      if (exercise.kind === 'distanceTime') {
+        return getDistanceTimeExerciseValue(entry, exercise.key)?.distanceKm ?? 0
+      }
+
       if (personalBestMode === 'total') {
         return getExerciseValue(entry, exercise.key)
+      }
+
+      if (exercise.kind === 'weightedSets') {
+        return Math.max(
+          ...(getWeightedExerciseSets(entry, exercise.key)?.map(
+            (set) => set.weight,
+          ) ?? []),
+          0,
+        )
       }
 
       return Math.max(...(getExerciseSets(entry, exercise.key) ?? []), 0)
@@ -279,7 +309,14 @@ const getPersonalBests = (
       label: exercise.label,
       value:
         bestEntry && getExerciseBestValue(bestEntry) > 0
-          ? getExerciseBestValue(bestEntry).toLocaleString()
+          ? formatStatValue(
+              getExerciseBestValue(bestEntry),
+              exercise.kind === 'weightedSets' && personalBestMode === 'set'
+                ? 'kg'
+                : exercise.kind === 'distanceTime'
+                  ? 'km'
+                  : '',
+            )
           : '-',
       date: bestEntry ? bestEntry.date : '',
     }
@@ -434,6 +471,20 @@ function App() {
   const highlightTimeoutRef = useRef<number | null>(null)
   const [highlightedLogDate, setHighlightedLogDate] = useState<string | null>(null)
 
+  const saveExerciseTypes = useCallback((nextExerciseTypes: ExerciseType[]) => {
+    const normalizedExerciseTypes = [
+      defaultExerciseTypes[0],
+      ...nextExerciseTypes.filter((exercise) => !isRunningExercise(exercise)),
+    ]
+
+    syncExerciseTypes(normalizedExerciseTypes)
+    window.localStorage.setItem(
+      exerciseSettingsStorageKey,
+      JSON.stringify(normalizedExerciseTypes),
+    )
+    setConfiguredExerciseTypes(normalizedExerciseTypes)
+  }, [])
+
   const {
     importPreview,
     importPreviewCounts,
@@ -442,7 +493,12 @@ function App() {
     exportEntries,
     importEntries,
     confirmImport,
-  } = useImportExport({ entries, saveEntries, setSaveStatus })
+  } = useImportExport({
+    entries,
+    saveEntries,
+    setSaveStatus,
+    saveExerciseTypes,
+  })
 
   const closeImport = useCallback(() => setImportPreview(null), [setImportPreview])
   const closeAdmin = useCallback(() => setAdminOpen(false), [])
@@ -633,15 +689,6 @@ function App() {
       return { ...current, [metricKey]: !current[metricKey] }
     })
     setSelectedStatDate(null)
-  }
-
-  const saveExerciseTypes = (nextExerciseTypes: ExerciseType[]) => {
-    syncExerciseTypes(nextExerciseTypes)
-    window.localStorage.setItem(
-      exerciseSettingsStorageKey,
-      JSON.stringify(nextExerciseTypes),
-    )
-    setConfiguredExerciseTypes(nextExerciseTypes)
   }
 
   const saveGoalSettings = (nextGoalSettings: GoalSettings) => {

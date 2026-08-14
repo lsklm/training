@@ -2,6 +2,7 @@ import {
   exerciseTypes,
   formatDurationSeconds,
   getExerciseValue,
+  getNonRunningExerciseTypes,
 } from '../trainingData.js'
 import { formatStatValue } from '../formatters.js'
 import type { SummarySelectedStat } from './chartComponentTypes.js'
@@ -38,7 +39,7 @@ export function SummaryChartTooltip({ selectedStat }: SummaryChartTooltipProps) 
               : '-'}
           </dd>
         </div>
-        {exerciseTypes.map((exercise) => (
+        {getNonRunningExerciseTypes(exerciseTypes).map((exercise) => (
           <div key={exercise.key}>
             <dt>{exercise.label}</dt>
             <dd>{getExerciseValue(selectedStat, exercise.key).toLocaleString()}</dd>

@@ -4,19 +4,46 @@ export type TrainingEntry = {
   running?: {
     distanceKm: number
     time?: string
+    sets?: RunningSet[]
   }
   exercises?: Record<string, ExerciseEntryValue>
   notes?: string
 }
+
+export type RunningSet = {
+  distanceKm: number
+  time?: string
+}
+
+export type ExerciseKind = 'sets' | 'weightedSets' | 'distanceTime'
 
 export type ExerciseValue = {
   total: number
   sets?: number[]
 }
 
-export type ExerciseEntryValue = number | ExerciseValue
+export type WeightedExerciseSet = {
+  reps: number
+  weight: number
+}
 
-export const trainingLogSchemaVersion = 2
+export type WeightedExerciseValue = {
+  total: number
+  sets: WeightedExerciseSet[]
+}
+
+export type DistanceTimeExerciseValue = {
+  distanceKm: number
+  time?: string
+}
+
+export type ExerciseEntryValue =
+  | number
+  | ExerciseValue
+  | WeightedExerciseValue
+  | DistanceTimeExerciseValue
+
+export const trainingLogSchemaVersion = 3
 
 export type TrainingLogFile = {
   schemaVersion: typeof trainingLogSchemaVersion
@@ -33,12 +60,22 @@ export type ImportPreviewRow = {
 export type ExerciseType = {
   key: string
   label: string
+  kind: ExerciseKind
 }
 
+export const runningExerciseKey = 'running'
+
+export const isRunningExercise = (exercise: Pick<ExerciseType, 'key'>) =>
+  exercise.key === runningExerciseKey
+
+export const getNonRunningExerciseTypes = (sourceExerciseTypes: ExerciseType[]) =>
+  sourceExerciseTypes.filter((exercise) => !isRunningExercise(exercise))
+
 export const defaultExerciseTypes: ExerciseType[] = [
-  { key: 'pushUps', label: 'Push-ups' },
-  { key: 'crunches', label: 'Crunches' },
-  { key: 'pullUps', label: 'Pull-ups' },
+  { key: runningExerciseKey, label: 'Running', kind: 'distanceTime' },
+  { key: 'pushUps', label: 'Push-ups', kind: 'sets' },
+  { key: 'crunches', label: 'Crunches', kind: 'sets' },
+  { key: 'pullUps', label: 'Pull-ups', kind: 'sets' },
 ]
 
 export const exerciseTypes: ExerciseType[] = [...defaultExerciseTypes]

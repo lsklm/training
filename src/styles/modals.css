@@ -194,7 +194,7 @@
 
 .admin-exercise-row {
   display: grid;
-  grid-template-columns: minmax(180px, 1fr) auto;
+  grid-template-columns: minmax(180px, 1fr) minmax(150px, 0.7fr) auto;
   align-items: end;
   gap: 10px;
   border: 1px solid var(--border);
@@ -229,7 +229,7 @@
 
 .admin-add-exercise {
   display: grid;
-  grid-template-columns: minmax(180px, 1fr) auto;
+  grid-template-columns: minmax(180px, 1fr) minmax(150px, 0.7fr) auto;
   align-items: end;
   gap: 10px;
 }

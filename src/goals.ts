@@ -1,7 +1,10 @@
 import {
   calculatePaceSeconds,
   exerciseTypes,
+  getDistanceTimeExerciseValue,
   getExerciseSets,
+  getNonRunningExerciseTypes,
+  getWeightedExerciseSets,
   parseDurationSeconds,
 } from './trainingData.js'
 import type { ExerciseType, TrainingEntry } from './trainingData.js'
@@ -67,11 +70,22 @@ export const getExerciseGoal = (
 
 export const isExerciseGoal = (
   entry: TrainingEntry,
-  exerciseKey: string,
+  exercise: ExerciseType | string,
   sourceGoals: GoalSettings = trainingGoals,
 ) => {
+  const exerciseKey = typeof exercise === 'string' ? exercise : exercise.key
   const exerciseGoal = getExerciseGoal(exerciseKey, sourceGoals)
-  const bestExerciseSet = Math.max(...(getExerciseSets(entry, exerciseKey) ?? []), 0)
+  const bestExerciseSet =
+    typeof exercise !== 'string' && exercise.kind === 'weightedSets'
+      ? Math.max(
+          ...(getWeightedExerciseSets(entry, exercise.key)?.map(
+            (set) => set.weight,
+          ) ?? []),
+          0,
+        )
+      : typeof exercise !== 'string' && exercise.kind === 'distanceTime'
+        ? (getDistanceTimeExerciseValue(entry, exercise.key)?.distanceKm ?? 0)
+        : Math.max(...(getExerciseSets(entry, exerciseKey) ?? []), 0)
 
   return exerciseGoal !== undefined && bestExerciseSet >= exerciseGoal
 }
@@ -82,6 +96,6 @@ export const hasEntryGoalHit = (
   sourceGoals: GoalSettings = trainingGoals,
 ) =>
   isGoalPace(entry.running, sourceGoals) ||
-  sourceExerciseTypes.some((exercise) =>
-    isExerciseGoal(entry, exercise.key, sourceGoals),
+  getNonRunningExerciseTypes(sourceExerciseTypes).some((exercise) =>
+    isExerciseGoal(entry, exercise, sourceGoals),
   )

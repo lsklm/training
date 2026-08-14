@@ -2,6 +2,7 @@ import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
 import {
   formatDurationSeconds,
   getExerciseValue,
+  getNonRunningExerciseTypes,
 } from '../trainingData.js'
 import type { ExerciseType } from '../trainingData.js'
 import { formatDate, formatStatValue } from '../formatters.js'
@@ -122,14 +123,18 @@ export function SummaryPanels({
                     : '-'}
                 </dd>
               </div>
-              {exerciseTypes.map((exercise) => (
+              {getNonRunningExerciseTypes(exerciseTypes).map((exercise) => (
                 <div key={exercise.key}>
                   <dt>{exercise.label}</dt>
                   <dd>
-                    {getExerciseValue(
-                      period.totals,
-                      exercise.key,
-                    ).toLocaleString()}
+                    {formatStatValue(
+                      getExerciseValue(period.totals, exercise.key),
+                      exercise.kind === 'weightedSets'
+                        ? 'kg'
+                        : exercise.kind === 'distanceTime'
+                          ? 'km'
+                          : '',
+                    )}
                   </dd>
                 </div>
               ))}

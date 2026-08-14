@@ -1,5 +1,7 @@
 import {
   getEntryExercises,
+  mergeExerciseValues,
+  normalizeExerciseEntryValue,
   normalizeExerciseValue,
 } from './exerciseParsing.js'
 import {
@@ -7,6 +9,7 @@ import {
   type TrainingEntry,
   type TrainingLogFile,
 } from './entryTypes.js'
+import { mergeRunning, normalizeRunning } from './runningParsing.js'
 
 export const dateKeyFromDate = (date: Date) => {
   const offsetDate = new Date(date.getTime() - date.getTimezoneOffset() * 60000)
@@ -80,9 +83,10 @@ export const isValidDateKey = (date: string) => {
 export const normalizeEntry = (entry: TrainingEntry): TrainingEntry => {
   const exercises = Object.fromEntries(
     Object.entries(getEntryExercises(entry)).flatMap(([exerciseKey, value]) => {
-      const normalizedValue = normalizeExerciseValue(value)
+      const normalizedValue = normalizeExerciseEntryValue(value)
+      const total = normalizeExerciseValue(normalizedValue).total
 
-      return normalizedValue.total > 0 ? [[exerciseKey, normalizedValue]] : []
+      return total > 0 ? [[exerciseKey, normalizedValue]] : []
     }),
   )
   const normalizedEntry: TrainingEntry = {
@@ -91,7 +95,7 @@ export const normalizeEntry = (entry: TrainingEntry): TrainingEntry => {
   }
 
   if (entry.running) {
-    normalizedEntry.running = { ...entry.running }
+    normalizedEntry.running = normalizeRunning(entry.running)
   }
 
   if (Object.keys(exercises).length > 0) {
@@ -118,48 +122,16 @@ export const summarizeEntries = (sourceEntries: TrainingEntry[]) => {
 
     if (entry.running) {
       if (current.running) {
-        const currentSeconds = current.running.time
-          ? parseDurationSeconds(current.running.time)
-          : null
-        const entrySeconds = entry.running.time
-          ? parseDurationSeconds(entry.running.time)
-          : null
-        const summarizedTime =
-          currentSeconds !== null && entrySeconds !== null
-            ? formatDurationSeconds(currentSeconds + entrySeconds)
-            : (current.running.time ?? entry.running.time)
-
-        current.running = {
-          distanceKm: sumDistance(
-            current.running.distanceKm,
-            entry.running.distanceKm,
-          ),
-          ...(summarizedTime ? { time: summarizedTime } : {}),
-        }
+        current.running = mergeRunning(current.running, entry.running)
       } else {
-        current.running = { ...entry.running }
+        current.running = normalizeRunning(entry.running)
       }
     }
 
     Object.entries(getEntryExercises(entry)).forEach(([exerciseKey, value]) => {
-      const currentValue = current.exercises?.[exerciseKey]
-      const normalizedCurrentValue = currentValue
-        ? normalizeExerciseValue(currentValue)
-        : null
-      const normalizedValue = normalizeExerciseValue(value)
-      const sets = normalizedCurrentValue
-        ? [
-            ...(normalizedCurrentValue.sets ?? [normalizedCurrentValue.total]),
-            ...(normalizedValue.sets ?? [normalizedValue.total]),
-          ]
-        : (normalizedValue.sets ?? [])
-
       current.exercises = {
         ...(current.exercises ?? {}),
-        [exerciseKey]: {
-          total: (normalizedCurrentValue?.total ?? 0) + normalizedValue.total,
-          ...(sets.length > 0 ? { sets } : {}),
-        },
+        [exerciseKey]: mergeExerciseValues(current.exercises?.[exerciseKey], value),
       }
     })
 

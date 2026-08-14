@@ -2,13 +2,19 @@ import type {
   KeyboardEvent as ReactKeyboardEvent,
   MutableRefObject,
 } from 'react'
-import { exerciseTypes, getExerciseSets, getExerciseValue } from '../trainingData.js'
+import {
+  exerciseTypes,
+  getExerciseSets,
+  getNonRunningExerciseTypes,
+} from '../trainingData.js'
 import type { TrainingEntry } from '../trainingData.js'
 import type { GoalSettings } from '../appTypes.js'
 import {
   formatDate,
-  formatExerciseSets,
+  formatExerciseDetails,
+  formatExerciseDisplayValue,
   formatPace,
+  formatRunningDetails,
 } from '../formatters.js'
 import { isExerciseGoal, isGoalPace } from '../goals.js'
 
@@ -126,7 +132,7 @@ export function LogSection({
                   <th className="numeric" scope="col">Distance</th>
                   <th className="numeric" scope="col">Run time</th>
                   <th className="numeric" scope="col">Pace</th>
-                  {exerciseTypes.map((exercise) => (
+                  {getNonRunningExerciseTypes(exerciseTypes).map((exercise) => (
                     <th className="numeric" key={exercise.key} scope="col">
                       {exercise.label}
                     </th>
@@ -141,6 +147,7 @@ export function LogSection({
                     entry.running,
                     goalSettings,
                   )
+                  const runningDetails = formatRunningDetails(entry.running)
 
                   return (
                     <tr
@@ -156,11 +163,25 @@ export function LogSection({
                         <time dateTime={entry.date}>{formatDate(entry.date)}</time>
                       </td>
                       <td
-                        className={`numeric${isRunningGoalHit ? ' goal-hit' : ''}`}
+                        className={`numeric${runningDetails ? ' has-multiple-sets' : ''}${isRunningGoalHit ? ' goal-hit' : ''}`}
                       >
-                        {entry.running
-                          ? `${entry.running.distanceKm.toLocaleString()} km`
-                          : ''}
+                        {entry.running ? (
+                          <span
+                            className="exercise-total-wrap"
+                            tabIndex={runningDetails ? 0 : undefined}
+                          >
+                            <span className="exercise-total">
+                              {`${entry.running.distanceKm.toLocaleString()} km`}
+                            </span>
+                            {runningDetails && (
+                              <span className="set-tooltip" role="tooltip">
+                                {runningDetails}
+                              </span>
+                            )}
+                          </span>
+                        ) : (
+                          ''
+                        )}
                       </td>
                       <td
                         className={`numeric${isRunningGoalHit ? ' goal-hit' : ''}`}
@@ -177,17 +198,17 @@ export function LogSection({
                             )
                           : ''}
                       </td>
-                      {exerciseTypes.map((exercise) => {
+                      {getNonRunningExerciseTypes(exerciseTypes).map((exercise) => {
                         const exerciseSets = getExerciseSets(entry, exercise.key)
                         const exerciseSetsTooltip =
-                          formatExerciseSets(exerciseSets)
-                        const exerciseValue = getExerciseValue(
+                          formatExerciseDetails(entry, exercise, exerciseSets)
+                        const exerciseValue = formatExerciseDisplayValue(
                           entry,
-                          exercise.key,
+                          exercise,
                         )
                         const isExerciseGoalHit = isExerciseGoal(
                           entry,
-                          exercise.key,
+                          exercise,
                           goalSettings,
                         )
 
@@ -202,7 +223,7 @@ export function LogSection({
                                 tabIndex={exerciseSetsTooltip ? 0 : undefined}
                               >
                                 <span className="exercise-total">
-                                  {exerciseValue.toLocaleString()}
+                                  {exerciseValue}
                                 </span>
                                 {exerciseSetsTooltip && (
                                   <span className="set-tooltip" role="tooltip">

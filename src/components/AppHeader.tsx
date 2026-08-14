@@ -41,7 +41,7 @@ export function AppHeader({
           ref={importInputRef}
           className="visually-hidden"
           type="file"
-          accept="application/json,text/csv,.json,.csv"
+          accept="application/json,text/csv,text/plain,.json,.csv,.txt"
           onChange={importEntries}
         />
 

@@ -1,6 +1,7 @@
 import {
   dateKeyFromDate,
   exerciseTypes,
+  getNonRunningExerciseTypes,
   getExerciseValue,
   getMonthStart,
   getWeekStart,
@@ -20,7 +21,12 @@ import {
 } from './chartGeometry.js'
 
 const emptyExerciseTotals = () =>
-  Object.fromEntries(exerciseTypes.map((exercise) => [exercise.key, 0]))
+  Object.fromEntries(
+    getNonRunningExerciseTypes(exerciseTypes).map((exercise) => [
+      exercise.key,
+      0,
+    ]),
+  )
 
 const emptyChartStat = (
   date: string,
@@ -38,7 +44,7 @@ const emptyChartStat = (
 const addStatValues = (target: ChartStat, source: DailyStat) => {
   target.distance = sumDistance(target.distance, source.distance)
   target.runTimeSeconds += source.runTimeSeconds
-  exerciseTypes.forEach((exercise) => {
+  getNonRunningExerciseTypes(exerciseTypes).forEach((exercise) => {
     target.exercises[exercise.key] =
       getExerciseValue(target, exercise.key) + getExerciseValue(source, exercise.key)
   })
@@ -112,7 +118,7 @@ export const buildSummaryChartData = ({
         ? (parseDurationSeconds(entry.running.time) ?? 0)
         : 0,
       exercises: Object.fromEntries(
-        exerciseTypes.map((exercise) => [
+        getNonRunningExerciseTypes(exerciseTypes).map((exercise) => [
           exercise.key,
           entry ? getExerciseValue(entry, exercise.key) : 0,
         ]),
@@ -126,7 +132,9 @@ export const buildSummaryChartData = ({
   )
   const repsMaxValue = Math.max(
     ...chartStats.flatMap((stat) =>
-      exerciseTypes.map((exercise) => getExerciseValue(stat, exercise.key)),
+      getNonRunningExerciseTypes(exerciseTypes).map((exercise) =>
+        getExerciseValue(stat, exercise.key),
+      ),
     ),
     1,
   )

@@ -1,5 +1,6 @@
 import {
   exerciseTypes,
+  getNonRunningExerciseTypes,
   getExerciseValue,
   getMonthStart,
   getWeekStart,
@@ -59,10 +60,15 @@ export const buildChartMetrics = (
     className: 'distance',
     type: 'distance',
   },
-  ...sourceExerciseTypes.map((exercise, index) => ({
+  ...getNonRunningExerciseTypes(sourceExerciseTypes).map((exercise, index) => ({
     key: exercise.key,
     label: exercise.label,
-    unit: '',
+    unit:
+      exercise.kind === 'distanceTime'
+        ? 'km'
+        : exercise.kind === 'weightedSets'
+          ? 'kg'
+          : '',
     className: 'exercise-metric',
     color: getExerciseMetricColor(index),
     type: 'exercise' as const,

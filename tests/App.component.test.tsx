@@ -146,7 +146,7 @@ test('component flow previews and imports add, merge, and skip rows', async () =
   const importFile = new File(
     [
       JSON.stringify({
-        schemaVersion: 2,
+        schemaVersion: 3,
         entries: [
           {
             id: 'duplicate-run',
@@ -192,6 +192,29 @@ test('component flow previews and imports add, merge, and skip rows', async () =
   assert.equal(importRequest?.headers.get('x-training-log-backup-reason'), 'import')
 })
 
+test('component flow previews CSV-shaped uploads without csv metadata', async () => {
+  const user = userEvent.setup()
+  await renderApp()
+  const fileInput = document.querySelector<HTMLInputElement>('input[type="file"]')
+
+  assert.ok(fileInput)
+
+  const importFile = new File(
+    [[',Distance,Run Time', '14.01.2023,3.79,0:31:04'].join('\n')],
+    'running-export',
+    { type: 'text/plain' },
+  )
+
+  await user.upload(fileInput, importFile)
+
+  const importDialog = await screen.findByRole('dialog', {
+    name: /Preview Import/i,
+  })
+  assert.match(importDialog.textContent ?? '', /1 add, 0 merge, 0 skip/)
+  assert.match(importDialog.textContent ?? '', /3\.79 km/)
+  assert.match(importDialog.textContent ?? '', /0:31:04/)
+})
+
 test('component flow exports the current log as a versioned JSON backup', async () => {
   const user = userEvent.setup()
   const initialEntries: TrainingEntry[] = [
@@ -225,7 +248,7 @@ test('component flow exports the current log as a versioned JSON backup', async 
     const backupBlob = exportState.blob
     assert.ok(backupBlob)
     assert.deepEqual(JSON.parse(await backupBlob.text()) as unknown, {
-      schemaVersion: 2,
+      schemaVersion: 3,
       entries: initialEntries,
     })
   } finally {
@@ -377,15 +400,21 @@ test('admin can add, edit, and remove exercise fields', async () => {
   await user.click(screen.getByRole('button', { name: /Open admin settings/i }))
   const adminDialog = await screen.findByRole('dialog', { name: /Admin/i })
 
+  assert.ok(within(adminDialog).getByDisplayValue('Running'))
+  assert.match(adminDialog.textContent ?? '', /Distance \+ time/)
   await user.type(within(adminDialog).getByLabelText(/New exercise/i), 'Squats')
   await user.click(within(adminDialog).getByRole('button', { name: /^Add$/i }))
 
-  const labelInputs = within(adminDialog).getAllByLabelText(/^Label$/i)
+  const labelInputs = within(adminDialog)
+    .getAllByLabelText<HTMLInputElement>(/^Label$/i)
+    .filter((input) => !input.disabled)
   await user.clear(labelInputs[0])
   await user.type(labelInputs[0], 'Press-ups')
+  const removeButtons = within(adminDialog)
+    .getAllByRole<HTMLButtonElement>('button', { name: /Remove/i })
+    .filter((button) => !button.disabled)
   await user.click(
-    within(adminDialog)
-      .getAllByRole('button', { name: /Remove/i })[1],
+    removeButtons[1],
   )
   await user.click(within(adminDialog).getByRole('button', { name: /Save/i }))
 
@@ -433,4 +462,45 @@ test('admin can update exercise goal targets', async () => {
     window.localStorage.getItem('training-log:goal-settings') ?? '',
     /"pullUps":8/,
   )
+})
+
+test('weighted exercise goals use best set weight', async () => {
+  const user = userEvent.setup()
+  window.localStorage.setItem(
+    'training-log:exercise-types',
+    JSON.stringify([
+      { key: 'benchPress', label: 'Bench Press', kind: 'weightedSets' },
+    ]),
+  )
+  await renderApp([
+    {
+      id: 'bench-goal',
+      date: '2026-08-13',
+      exercises: {
+        benchPress: {
+          total: 13,
+          sets: [
+            { reps: 10, weight: 80 },
+            { reps: 3, weight: 90 },
+          ],
+        },
+      },
+    },
+  ])
+
+  await user.click(screen.getByRole('button', { name: /^Goals$/i }))
+  await screen.findByText(/No entries match these log filters/i)
+
+  await user.click(screen.getByRole('button', { name: /Open admin settings/i }))
+  const adminDialog = await screen.findByRole('dialog', { name: /Admin/i })
+  const benchGoalInput = within(adminDialog).getByLabelText(/Bench Press goal/i)
+
+  await user.clear(benchGoalInput)
+  await user.type(benchGoalInput, '90')
+  await user.click(within(adminDialog).getByRole('button', { name: /Save/i }))
+
+  await waitFor(() => {
+    assert.equal(getEntryRows().length, 1)
+  })
+  assert.match(getEntryRows()[0].textContent ?? '', /13 Aug 2026/)
 })

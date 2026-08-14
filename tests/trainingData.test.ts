@@ -4,16 +4,21 @@ import {
   buildImportPreviewRows,
   calculatePaceSeconds,
   createTrainingLogFile,
+  defaultExerciseTypes,
+  exerciseTypes,
   findDuplicateImportEntries,
   formatDurationSeconds,
+  formatExerciseInputValue,
+  getExerciseValue,
   parseCsvEntries,
   parseDurationSeconds,
   parseExerciseInput,
+  parseRunningInput,
   summarizeEntries,
   validateImportedEntries,
   validateTrainingLogFile,
 } from '../src/trainingData.js'
-import type { TrainingEntry } from '../src/trainingData.js'
+import type { ExerciseType, TrainingEntry } from '../src/trainingData.js'
 
 const comparableEntry = (entry: TrainingEntry) => ({
   date: entry.date,
@@ -60,6 +65,107 @@ test('parses exercise totals and comma-separated sets', () => {
   )
 })
 
+test('parses multiple running sets from form input', () => {
+  assert.deepEqual(parseRunningInput('3.79,2.1', '0:31:04,0:12:00'), {
+    distanceKm: 5.89,
+    time: '43:04',
+    sets: [
+      { distanceKm: 3.79, time: '0:31:04' },
+      { distanceKm: 2.1, time: '0:12:00' },
+    ],
+  })
+  assert.equal(
+    parseRunningInput('3.79,2.1', '0:31:04'),
+    'Running distance and time need the same number of sets.',
+  )
+})
+
+test('parses weighted bench press set notation', () => {
+  assert.deepEqual(parseExerciseInput('90+95+20*60', 'weightedSets'), {
+    total: 22,
+    sets: [
+      { reps: 1, weight: 90 },
+      { reps: 1, weight: 95 },
+      { reps: 20, weight: 60 },
+    ],
+  })
+  assert.deepEqual(parseExerciseInput('90,95,20*60', 'weightedSets'), {
+    total: 22,
+    sets: [
+      { reps: 1, weight: 90 },
+      { reps: 1, weight: 95 },
+      { reps: 20, weight: 60 },
+    ],
+  })
+  assert.deepEqual(
+    parseExerciseInput('(5+5+5+5)*70+5*80', 'weightedSets'),
+    {
+      total: 25,
+      sets: [
+        { reps: 5, weight: 70 },
+        { reps: 5, weight: 70 },
+        { reps: 5, weight: 70 },
+        { reps: 5, weight: 70 },
+        { reps: 5, weight: 80 },
+      ],
+    },
+  )
+  assert.deepEqual(parseExerciseInput('4*5*72.5+5*82.5', 'weightedSets'), {
+    total: 25,
+    sets: [
+      { reps: 5, weight: 72.5 },
+      { reps: 5, weight: 72.5 },
+      { reps: 5, weight: 72.5 },
+      { reps: 5, weight: 72.5 },
+      { reps: 5, weight: 82.5 },
+    ],
+  })
+  assert.deepEqual(
+    parseExerciseInput(
+      '(6*60+4*70+2*85)+90*3+80*6+70*8+60*12',
+      'weightedSets',
+    ),
+    {
+      total: 41,
+      sets: [
+        { reps: 6, weight: 60 },
+        { reps: 4, weight: 70 },
+        { reps: 2, weight: 85 },
+        { reps: 3, weight: 90 },
+        { reps: 6, weight: 80 },
+        { reps: 8, weight: 70 },
+        { reps: 12, weight: 60 },
+      ],
+    },
+  )
+})
+
+test('formats weighted exercise input with comma separators', () => {
+  const entry: TrainingEntry = {
+    id: 'bench',
+    date: '2025-01-02',
+    exercises: {
+      benchPress: {
+        total: 41,
+        sets: [
+          { reps: 6, weight: 60 },
+          { reps: 4, weight: 70 },
+          { reps: 2, weight: 85 },
+          { reps: 1, weight: 90 },
+          { reps: 6, weight: 80 },
+          { reps: 10, weight: 70 },
+          { reps: 12, weight: 60 },
+        ],
+      },
+    },
+  }
+
+  assert.equal(
+    formatExerciseInputValue(entry, 'benchPress', 'weightedSets'),
+    '6*60,4*70,2*85,1*90,6*80,10*70,12*60',
+  )
+})
+
 test('validates versioned training log files and legacy entry arrays', () => {
   const entries: TrainingEntry[] = [
     {
@@ -73,7 +179,7 @@ test('validates versioned training log files and legacy entry arrays', () => {
   assert.deepEqual(validateTrainingLogFile(entries), entries)
   assert.equal(
     validateTrainingLogFile({ schemaVersion: 999, entries }),
-    'Unsupported training log schema version. Expected 2.',
+    'Unsupported training log schema version. Expected 3.',
   )
   assert.equal(
     validateTrainingLogFile({ schemaVersion: 2, entries: {} }),
@@ -149,6 +255,39 @@ test('parses CSV entries with dotted dates, comma decimals, notes, and counts', 
   )
 })
 
+test('parses running CSV with blank date header', () => {
+  const entries = parseCsvEntries(
+    [',Distance,Run Time', '14.01.2023,3.79,0:31:04'].join('\n'),
+  )
+
+  assert.deepEqual(entries.map(comparableEntry), [
+    {
+      date: '2023-01-14',
+      running: { distanceKm: 3.79, time: '0:31:04' },
+    },
+  ])
+})
+
+test('parses running CSV with multiple sets', () => {
+  const entries = parseCsvEntries(
+    [',Distance,Run Time', '14.01.2023,3.79+2.1,0:31:04+0:12:00'].join('\n'),
+  )
+
+  assert.deepEqual(entries.map(comparableEntry), [
+    {
+      date: '2023-01-14',
+      running: {
+        distanceKm: 5.89,
+        time: '43:04',
+        sets: [
+          { distanceKm: 3.79, time: '0:31:04' },
+          { distanceKm: 2.1, time: '0:12:00' },
+        ],
+      },
+    },
+  ])
+})
+
 test('skips CSV rows that only contain a date', () => {
   const entries = parseCsvEntries(
     ['date,run km,time,push-ups', '2025-01-02,,,', '2025-01-03,,,12'].join(
@@ -159,6 +298,178 @@ test('skips CSV rows that only contain a date', () => {
   assert.equal(entries.length, 1)
   assert.equal(entries[0].date, '2025-01-03')
   assert.deepEqual(entries[0].exercises, { pushUps: { total: 12 } })
+})
+
+test('parses tab-delimited weighted exercise imports', () => {
+  exerciseTypes.splice(0, exerciseTypes.length, {
+    key: 'benchPress',
+    label: 'Bench press',
+    kind: 'weightedSets',
+  })
+
+  try {
+    const entries = parseCsvEntries(
+      [
+        'date\tbench press',
+        '19.01.2025\t90+95+20*60',
+        '20.01.2025\t(5+5+5+5)*70+5*80',
+      ].join('\n'),
+    )
+
+    assert.deepEqual(entries.map(comparableEntry), [
+      {
+        date: '2025-01-19',
+        exercises: {
+          benchPress: {
+            total: 22,
+            sets: [
+              { reps: 1, weight: 90 },
+              { reps: 1, weight: 95 },
+              { reps: 20, weight: 60 },
+            ],
+          },
+        },
+      },
+      {
+        date: '2025-01-20',
+        exercises: {
+          benchPress: {
+            total: 25,
+            sets: [
+              { reps: 5, weight: 70 },
+              { reps: 5, weight: 70 },
+              { reps: 5, weight: 70 },
+              { reps: 5, weight: 70 },
+              { reps: 5, weight: 80 },
+            ],
+          },
+        },
+      },
+    ])
+  } finally {
+    exerciseTypes.splice(0, exerciseTypes.length, ...defaultExerciseTypes)
+  }
+})
+
+test('parses comma-delimited weighted imports with blank date header', () => {
+  const discoveredExerciseTypes: ExerciseType[] = []
+
+  try {
+    const entries = parseCsvEntries(
+      [
+        ',Bench Press',
+        '27.01.2025,4*5*72.5+5*82.5',
+        '13.08.2025,(6*60+4*70+2*85)+90*3+80*6+70*8+60*12',
+      ].join('\n'),
+      {
+        onExerciseTypesDiscovered: (nextExerciseTypes) => {
+          discoveredExerciseTypes.push(...nextExerciseTypes)
+        },
+      },
+    )
+
+    assert.deepEqual(discoveredExerciseTypes, [
+      { key: 'benchPress', label: 'Bench Press', kind: 'weightedSets' },
+    ])
+    assert.deepEqual(entries.map(comparableEntry), [
+      {
+        date: '2025-01-27',
+        exercises: {
+          benchPress: {
+            total: 25,
+            sets: [
+              { reps: 5, weight: 72.5 },
+              { reps: 5, weight: 72.5 },
+              { reps: 5, weight: 72.5 },
+              { reps: 5, weight: 72.5 },
+              { reps: 5, weight: 82.5 },
+            ],
+          },
+        },
+      },
+      {
+        date: '2025-08-13',
+        exercises: {
+          benchPress: {
+            total: 41,
+            sets: [
+              { reps: 6, weight: 60 },
+              { reps: 4, weight: 70 },
+              { reps: 2, weight: 85 },
+              { reps: 3, weight: 90 },
+              { reps: 6, weight: 80 },
+              { reps: 8, weight: 70 },
+              { reps: 12, weight: 60 },
+            ],
+          },
+        },
+      },
+    ])
+  } finally {
+    exerciseTypes.splice(0, exerciseTypes.length, ...defaultExerciseTypes)
+  }
+})
+
+test('updates stale set exercise type when CSV values are weighted', () => {
+  exerciseTypes.splice(0, exerciseTypes.length, {
+    key: 'benchPress',
+    label: 'Bench Press',
+    kind: 'sets',
+  })
+  let changedExerciseTypes: ExerciseType[] = []
+
+  try {
+    const entries = parseCsvEntries(
+      [',Bench Press', '2.01.2025,10*60+10*80+7*80+4*80'].join('\n'),
+      {
+        onExerciseTypesChanged: (nextExerciseTypes) => {
+          changedExerciseTypes = nextExerciseTypes
+        },
+      },
+    )
+
+    assert.deepEqual(changedExerciseTypes, [
+      { key: 'benchPress', label: 'Bench Press', kind: 'weightedSets' },
+    ])
+    assert.deepEqual(entries.map(comparableEntry), [
+      {
+        date: '2025-01-02',
+        exercises: {
+          benchPress: {
+            total: 31,
+            sets: [
+              { reps: 10, weight: 60 },
+              { reps: 10, weight: 80 },
+              { reps: 7, weight: 80 },
+              { reps: 4, weight: 80 },
+            ],
+          },
+        },
+      },
+    ])
+  } finally {
+    exerciseTypes.splice(0, exerciseTypes.length, ...defaultExerciseTypes)
+  }
+})
+
+test('uses weighted exercise volume as the displayed exercise value', () => {
+  const entry: TrainingEntry = {
+    id: 'bench',
+    date: '2025-01-02',
+    exercises: {
+      benchPress: {
+        total: 31,
+        sets: [
+          { reps: 10, weight: 60 },
+          { reps: 10, weight: 80 },
+          { reps: 7, weight: 80 },
+          { reps: 4, weight: 80 },
+        ],
+      },
+    },
+  }
+
+  assert.equal(getExerciseValue(entry, 'benchPress'), 2280)
 })
 
 test('summarizes entries by date without losing partial running data or notes', () => {
@@ -188,7 +499,11 @@ test('summarizes entries by date without losing partial running data or notes', 
     {
       id: 'run-1',
       date: '2026-08-12',
-      running: { distanceKm: 4.05, time: '15:00' },
+      running: {
+        distanceKm: 4.05,
+        time: '15:00',
+        sets: [{ distanceKm: 2.8, time: '15:00' }, { distanceKm: 1.25 }],
+      },
       exercises: { pushUps: { total: 70, sets: [40, 30] }, pullUps: { total: 5 } },
       notes: 'Morning\nEvening',
     },

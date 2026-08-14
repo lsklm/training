@@ -30,6 +30,7 @@ label {
 }
 
 input,
+select,
 textarea {
   min-width: 0;
   width: 100%;
@@ -50,11 +51,13 @@ textarea {
     outline-color 0.16s ease;
 }
 
-input {
+input,
+select {
   color-scheme: light;
 }
 
-:root[data-theme='dark'] input {
+:root[data-theme='dark'] input,
+:root[data-theme='dark'] select {
   color-scheme: dark;
 }
 
@@ -75,6 +78,7 @@ textarea::placeholder {
 }
 
 input:focus,
+select:focus,
 textarea:focus {
   border-color: var(--accent);
   outline: 3px solid var(--accent-bg);
