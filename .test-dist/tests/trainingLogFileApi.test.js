@@ -105,15 +105,15 @@ test('API middleware writes normalized summarized entries', async () => {
             {
                 id: 'morning',
                 date: '2026-08-12',
-                running: {
-                    distanceKm: 4,
-                    time: '21:00',
-                    sets: [
-                        { distanceKm: 2.8, time: '15:00' },
-                        { distanceKm: 1.2, time: '6:00' },
-                    ],
-                },
                 exercises: {
+                    running: {
+                        distanceKm: 4,
+                        time: '21:00',
+                        sets: [
+                            { distanceKm: 2.8, time: '15:00' },
+                            { distanceKm: 1.2, time: '6:00' },
+                        ],
+                    },
                     pushUps: { total: 70, sets: [40, 30] },
                     pullUps: { total: 4 },
                 },
@@ -136,7 +136,7 @@ test('API middleware writes data atomically through a temporary file', async () 
         {
             id: 'entry-1',
             date: '2026-08-12',
-            running: { distanceKm: 2.8, time: '15:00' },
+            exercises: { running: { distanceKm: 2.8, time: '15:00' } },
         },
     ];
     const apiCall = await callApi('PUT', JSON.stringify(nextEntries));
@@ -212,7 +212,7 @@ test('API middleware creates timestamped backup before backup-enabled writes', a
         {
             id: 'next',
             date: '2026-08-12',
-            running: { distanceKm: 2.8, time: '15:00' },
+            exercises: { running: { distanceKm: 2.8, time: '15:00' } },
         },
     ];
     const apiCall = await callApi('PUT', JSON.stringify(nextEntries), {

@@ -3,6 +3,7 @@ import type {
   ExerciseEntryValue,
   ExerciseKind,
   ExerciseValue,
+  RunningSet,
   TrainingEntry,
   WeightedExerciseSet,
   WeightedExerciseValue,
@@ -71,10 +72,45 @@ export const normalizeWeightedExerciseValue = (
 
 export const normalizeDistanceTimeExerciseValue = (
   value: DistanceTimeExerciseValue,
-): DistanceTimeExerciseValue => ({
-  distanceKm: value.distanceKm,
-  ...(value.time ? { time: value.time } : {}),
-})
+): DistanceTimeExerciseValue => {
+  const sets =
+    value.sets && value.sets.length > 0
+      ? value.sets.map((set) => ({
+          distanceKm: set.distanceKm,
+          ...(set.time ? { time: set.time } : {}),
+        }))
+      : [
+          {
+            distanceKm: value.distanceKm,
+            ...(value.time ? { time: value.time } : {}),
+          },
+        ]
+  const distanceKm = sets.reduce(
+    (total, set) => sumDistanceValues(total, set.distanceKm),
+    0,
+  )
+
+  if (sets.length === 1) {
+    return {
+      distanceKm,
+      ...(sets[0].time ? { time: sets[0].time } : {}),
+    }
+  }
+
+  const seconds = sets.map((set) => (set.time ? parseTimeSeconds(set.time) : null))
+  const time =
+    seconds.every((value) => value !== null)
+      ? formatTimeSeconds(
+          seconds.reduce((total, value) => total + (value ?? 0), 0),
+        )
+      : value.time
+
+  return {
+    distanceKm,
+    ...(time ? { time } : {}),
+    ...(sets.length > 1 ? { sets } : {}),
+  }
+}
 
 export const normalizeExerciseEntryValue = (value: ExerciseEntryValue) => {
   if (typeof value !== 'number' && isDistanceTimeExerciseValue(value)) {
@@ -305,23 +341,36 @@ const parseDistanceTimeExerciseInput = (
     return null
   }
 
-  const [distanceValue, timeValue = ''] = trimmedValue
-    .split(',')
-    .map((part) => part.trim())
-  const distanceKm = Number(distanceValue?.replace(',', '.'))
+  const parts = trimmedValue.split(';').map((part) => part.trim())
+  const sets = parts.map<{ distanceKm: number; time?: string } | string>((part) => {
+    const [distanceValue, timeValue = ''] = part
+      .split(',')
+      .map((partValue) => partValue.trim())
+    const distanceKm = Number(distanceValue?.replace(',', '.'))
 
-  if (!Number.isFinite(distanceKm) || distanceKm <= 0) {
-    return 'Use distance/time like 4.2,20:10.'
+    if (!Number.isFinite(distanceKm) || distanceKm <= 0) {
+      return 'Use distance/time like 4.2,20:10 or 3.2,15:00;2.1,10:30.'
+    }
+
+    if (timeValue && parseTimeSeconds(timeValue) === null) {
+      return 'Distance/time exercise time must use mm:ss or h:mm:ss.'
+    }
+
+    return {
+      distanceKm,
+      ...(timeValue ? { time: timeValue } : {}),
+    }
+  })
+  const error = sets.find((set): set is string => typeof set === 'string')
+
+  if (error) {
+    return error
   }
 
-  if (timeValue && parseTimeSeconds(timeValue) === null) {
-    return 'Distance/time exercise time must use mm:ss or h:mm:ss.'
-  }
-
-  return {
-    distanceKm,
-    ...(timeValue ? { time: timeValue } : {}),
-  }
+  return normalizeDistanceTimeExerciseValue({
+    distanceKm: 0,
+    sets: sets as Array<{ distanceKm: number; time?: string }>,
+  })
 }
 
 export const parseExerciseInput = (
@@ -421,9 +470,12 @@ export const formatExerciseInputValue = (
   if (kind === 'distanceTime') {
     const distanceTime = getDistanceTimeExerciseValue(source, exerciseKey)
 
-    return distanceTime
+    return distanceTime?.sets
+      ?.map((set) => [set.distanceKm, set.time].filter(Boolean).join(','))
+      .join(';') ??
+      (distanceTime
       ? [distanceTime.distanceKm, distanceTime.time].filter(Boolean).join(',')
-      : ''
+      : '')
   }
 
   return (
@@ -461,19 +513,28 @@ export const mergeExerciseValues = (
     isDistanceTimeExerciseValue(currentValue) &&
     isDistanceTimeExerciseValue(nextValue)
   ) {
-    const currentSeconds = currentValue.time
-      ? parseTimeSeconds(currentValue.time)
-      : null
-    const nextSeconds = nextValue.time ? parseTimeSeconds(nextValue.time) : null
-    const summarizedTime =
-      currentSeconds !== null && nextSeconds !== null
-        ? formatTimeSeconds(currentSeconds + nextSeconds)
-        : (currentValue.time ?? nextValue.time)
+    const currentDistanceTime = normalizeDistanceTimeExerciseValue(currentValue)
+    const nextDistanceTime = normalizeDistanceTimeExerciseValue(nextValue)
+    const currentSets: RunningSet[] = currentDistanceTime.sets ?? [
+      {
+        distanceKm: currentDistanceTime.distanceKm,
+        ...(currentDistanceTime.time ? { time: currentDistanceTime.time } : {}),
+      },
+    ]
+    const nextSets: RunningSet[] = nextDistanceTime.sets ?? [
+      {
+        distanceKm: nextDistanceTime.distanceKm,
+        ...(nextDistanceTime.time ? { time: nextDistanceTime.time } : {}),
+      },
+    ]
 
-    return {
-      distanceKm: sumDistanceValues(currentValue.distanceKm, nextValue.distanceKm),
-      ...(summarizedTime ? { time: summarizedTime } : {}),
-    }
+    return normalizeDistanceTimeExerciseValue({
+      distanceKm: 0,
+      ...(currentDistanceTime.time || nextDistanceTime.time
+        ? { time: currentDistanceTime.time ?? nextDistanceTime.time }
+        : {}),
+      sets: [...currentSets, ...nextSets],
+    })
   }
 
   const normalizedCurrentValue = normalizeExerciseValue(currentValue)

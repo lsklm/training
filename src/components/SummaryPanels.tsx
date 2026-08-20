@@ -41,6 +41,13 @@ export function SummaryPanels({
   setPersonalBestMode,
   scrollToLogDate,
 }: SummaryPanelsProps) {
+  const distanceTimeExercises = exerciseTypes.filter(
+    (exercise) => exercise.kind === 'distanceTime',
+  )
+  const countExercises = getNonRunningExerciseTypes(exerciseTypes).filter(
+    (exercise) => exercise.kind !== 'distanceTime',
+  )
+
   return (
     <>
       <div className="section-title-row">
@@ -103,27 +110,36 @@ export function SummaryPanels({
           <article className="totals-card" key={period.label}>
             <h3>{period.label}</h3>
             <dl>
-              <div>
-                <dt>Distance</dt>
-                <dd>{formatStatValue(period.totals.distance, 'km')}</dd>
-              </div>
-              <div>
-                <dt>Run time</dt>
-                <dd>{formatDurationSeconds(period.totals.runTimeSeconds)}</dd>
-              </div>
-              <div>
-                <dt>Avg pace</dt>
-                <dd>
-                  {period.totals.distance > 0
-                    ? `${formatDurationSeconds(
-                        Math.round(
-                          period.totals.runTimeSeconds / period.totals.distance,
-                        ),
-                      )} /km`
-                    : '-'}
-                </dd>
-              </div>
-              {getNonRunningExerciseTypes(exerciseTypes).map((exercise) => (
+              {distanceTimeExercises.flatMap((exercise) => {
+                const totals = period.totals.distanceTime[exercise.key] ?? {
+                  distance: 0,
+                  runTimeSeconds: 0,
+                }
+
+                return [
+                  <div key={`${exercise.key}-distance`}>
+                    <dt>{exercise.label} distance</dt>
+                    <dd>{formatStatValue(totals.distance, 'km')}</dd>
+                  </div>,
+                  <div key={`${exercise.key}-time`}>
+                    <dt>{exercise.label} time</dt>
+                    <dd>{formatDurationSeconds(totals.runTimeSeconds)}</dd>
+                  </div>,
+                  <div key={`${exercise.key}-pace`}>
+                    <dt>{exercise.label} pace</dt>
+                    <dd>
+                      {totals.distance > 0 && totals.runTimeSeconds > 0
+                        ? `${formatDurationSeconds(
+                            Math.round(
+                              totals.runTimeSeconds / totals.distance,
+                            ),
+                          )} /km`
+                        : '-'}
+                    </dd>
+                  </div>,
+                ]
+              })}
+              {countExercises.map((exercise) => (
                 <div key={exercise.key}>
                   <dt>{exercise.label}</dt>
                   <dd>

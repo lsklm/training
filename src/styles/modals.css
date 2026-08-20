@@ -185,6 +185,36 @@
   margin: 0;
 }
 
+.admin-preference-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(180px, 1fr));
+  gap: 12px;
+}
+
+.admin-tabs {
+  display: inline-flex;
+  width: fit-content;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--chip-bg);
+  padding: 4px;
+}
+
+.admin-tabs button {
+  min-height: 34px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  padding: 6px 14px;
+  box-shadow: none;
+}
+
+.admin-tabs button.active {
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+
 .admin-exercise-list {
   display: grid;
   gap: 10px;
@@ -194,7 +224,7 @@
 
 .admin-exercise-row {
   display: grid;
-  grid-template-columns: minmax(180px, 1fr) minmax(150px, 0.7fr) auto;
+  grid-template-columns: minmax(180px, 1fr) minmax(150px, 0.7fr) 56px auto;
   align-items: end;
   gap: 10px;
   border: 1px solid var(--border);
@@ -214,7 +244,41 @@
   place-items: center;
   width: 46px;
   min-height: 46px;
+  border-color: var(--border);
+  background: var(--field-bg);
+  color: var(--muted);
   padding: 0;
+  box-shadow: none;
+}
+
+.admin-exercise-row .admin-remove-button:hover:not(:disabled) {
+  border-color: var(--danger);
+  background: var(--field-bg);
+  color: var(--danger);
+}
+
+.admin-exercise-type {
+  display: grid;
+  gap: 6px;
+}
+
+.admin-exercise-type span {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.admin-exercise-type strong {
+  display: flex;
+  align-items: center;
+  min-height: 46px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--field-bg);
+  color: var(--text-h);
+  padding: 0 12px;
+  font-size: 14px;
+  font-weight: 700;
 }
 
 .admin-remove-button svg {
@@ -232,6 +296,19 @@
   grid-template-columns: minmax(180px, 1fr) minmax(150px, 0.7fr) auto;
   align-items: end;
   gap: 10px;
+}
+
+.admin-trend-control input {
+  width: 18px;
+  height: 18px;
+  min-height: 18px;
+  margin: 14px auto;
+  accent-color: var(--accent);
+}
+
+.admin-trend-placeholder {
+  width: 56px;
+  min-height: 46px;
 }
 
 .admin-run-goals,

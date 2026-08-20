@@ -35,6 +35,7 @@ export type WeightedExerciseValue = {
 export type DistanceTimeExerciseValue = {
   distanceKm: number
   time?: string
+  sets?: RunningSet[]
 }
 
 export type ExerciseEntryValue =
@@ -61,6 +62,7 @@ export type ExerciseType = {
   key: string
   label: string
   kind: ExerciseKind
+  showTrend?: boolean
 }
 
 export const runningExerciseKey = 'running'
@@ -69,10 +71,17 @@ export const isRunningExercise = (exercise: Pick<ExerciseType, 'key'>) =>
   exercise.key === runningExerciseKey
 
 export const getNonRunningExerciseTypes = (sourceExerciseTypes: ExerciseType[]) =>
-  sourceExerciseTypes.filter((exercise) => !isRunningExercise(exercise))
+  sourceExerciseTypes.filter(
+    (exercise) => !isRunningExercise(exercise) || exercise.kind !== 'distanceTime',
+  )
 
 export const defaultExerciseTypes: ExerciseType[] = [
-  { key: runningExerciseKey, label: 'Running', kind: 'distanceTime' },
+  {
+    key: runningExerciseKey,
+    label: 'Running',
+    kind: 'distanceTime',
+    showTrend: true,
+  },
   { key: 'pushUps', label: 'Push-ups', kind: 'sets' },
   { key: 'crunches', label: 'Crunches', kind: 'sets' },
   { key: 'pullUps', label: 'Pull-ups', kind: 'sets' },

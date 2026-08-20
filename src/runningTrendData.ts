@@ -1,11 +1,12 @@
 import {
   dateKeyFromDate,
+  getDistanceTimeActivityValue,
   parseDurationSeconds,
   parseEntryDate,
   sumDistance,
   summarizeEntries,
 } from './trainingData.js'
-import type { TrainingEntry } from './trainingData.js'
+import type { ExerciseType, TrainingEntry } from './trainingData.js'
 import type {
   ChartAggregation,
   RunningTrendMetric,
@@ -39,15 +40,23 @@ export const buildRunningTrendData = ({
   includeEmptyRunningPeriods,
   runningTrendAggregation,
   runningTrendMetric,
+  trendExercise,
 }: {
   entries: TrainingEntry[]
   includeEmptyRunningPeriods: boolean
   runningTrendAggregation: ChartAggregation
   runningTrendMetric: RunningTrendMetric
+  trendExercise: ExerciseType
 }) => {
   const periodsByDate = summarizeEntries(entries)
-    .filter((entry) => entry.running)
+    .filter((entry) => getDistanceTimeActivityValue(entry, trendExercise))
     .reduce((periods, entry) => {
+      const distanceTime = getDistanceTimeActivityValue(entry, trendExercise)
+
+      if (!distanceTime) {
+        return periods
+      }
+
       const periodDate = getTrendPeriodStart(
         parseEntryDate(entry.date),
         runningTrendAggregation,
@@ -55,17 +64,14 @@ export const buildRunningTrendData = ({
       const periodKey = dateKeyFromDate(periodDate)
       const current = periods.get(periodKey) ?? emptyRunningPeriod(periodKey)
 
-      current.distance = sumDistance(
-        current.distance,
-        entry.running?.distanceKm ?? 0,
-      )
+      current.distance = sumDistance(current.distance, distanceTime.distanceKm)
 
-      if (entry.running?.time) {
+      if (distanceTime.time) {
         current.timedDistance = sumDistance(
           current.timedDistance,
-          entry.running.distanceKm,
+          distanceTime.distanceKm,
         )
-        current.runTimeSeconds += parseDurationSeconds(entry.running.time) ?? 0
+        current.runTimeSeconds += parseDurationSeconds(distanceTime.time) ?? 0
       }
 
       periods.set(periodKey, current)

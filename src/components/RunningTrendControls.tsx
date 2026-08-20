@@ -7,12 +7,15 @@ const runningTrendMetrics = [
 
 export function RunningTrendControls({
   runningTrendMetric,
+  runningTrendExerciseOptions,
+  selectedRunningTrendExerciseKey,
   runningTrendAggregation,
   chartAggregations,
   includeEmptyRunningPeriods,
   showRunningMovingAverage,
   focusSiblingControl,
   setSelectedRunningTrendDate,
+  setSelectedRunningTrendExerciseKey,
   setRunningTrendMetric,
   setRunningTrendAggregation,
   setIncludeEmptyRunningPeriods,
@@ -20,6 +23,26 @@ export function RunningTrendControls({
 }: RunningTrendControlsProps) {
   return (
     <div className="chart-controls">
+      {runningTrendExerciseOptions.length > 1 && (
+        <div className="chart-control-group">
+          <span>Exercise</span>
+          <select
+            aria-label="Trend exercise"
+            value={selectedRunningTrendExerciseKey}
+            onChange={(event) => {
+              setSelectedRunningTrendDate(null)
+              setSelectedRunningTrendExerciseKey(event.target.value)
+            }}
+          >
+            {runningTrendExerciseOptions.map((exercise) => (
+              <option value={exercise.key} key={exercise.key}>
+                {exercise.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+
       <div className="chart-control-group">
         <span>Metric</span>
         <div className="range-control" aria-label="Running trend metric">

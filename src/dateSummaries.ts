@@ -6,10 +6,11 @@ import {
 } from './exerciseParsing.js'
 import {
   trainingLogSchemaVersion,
+  runningExerciseKey,
   type TrainingEntry,
   type TrainingLogFile,
 } from './entryTypes.js'
-import { mergeRunning, normalizeRunning } from './runningParsing.js'
+import { normalizeRunning } from './runningParsing.js'
 
 export const dateKeyFromDate = (date: Date) => {
   const offsetDate = new Date(date.getTime() - date.getTimezoneOffset() * 60000)
@@ -81,8 +82,14 @@ export const isValidDateKey = (date: string) => {
 }
 
 export const normalizeEntry = (entry: TrainingEntry): TrainingEntry => {
+  const sourceExercises = {
+    ...(entry.exercises ?? {}),
+    ...(entry.running
+      ? { [runningExerciseKey]: normalizeRunning(entry.running) }
+      : {}),
+  }
   const exercises = Object.fromEntries(
-    Object.entries(getEntryExercises(entry)).flatMap(([exerciseKey, value]) => {
+    Object.entries(sourceExercises).flatMap(([exerciseKey, value]) => {
       const normalizedValue = normalizeExerciseEntryValue(value)
       const total = normalizeExerciseValue(normalizedValue).total
 
@@ -92,10 +99,6 @@ export const normalizeEntry = (entry: TrainingEntry): TrainingEntry => {
   const normalizedEntry: TrainingEntry = {
     id: entry.id,
     date: entry.date,
-  }
-
-  if (entry.running) {
-    normalizedEntry.running = normalizeRunning(entry.running)
   }
 
   if (Object.keys(exercises).length > 0) {
@@ -118,14 +121,6 @@ export const summarizeEntries = (sourceEntries: TrainingEntry[]) => {
     if (!current) {
       entriesByDate.set(entry.date, normalizeEntry(entry))
       return
-    }
-
-    if (entry.running) {
-      if (current.running) {
-        current.running = mergeRunning(current.running, entry.running)
-      } else {
-        current.running = normalizeRunning(entry.running)
-      }
     }
 
     Object.entries(getEntryExercises(entry)).forEach(([exerciseKey, value]) => {

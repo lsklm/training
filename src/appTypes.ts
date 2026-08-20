@@ -11,6 +11,13 @@ export type TrainingForm = {
 export type PeriodTotals = {
   distance: number
   runTimeSeconds: number
+  distanceTime: Record<
+    string,
+    {
+      distance: number
+      runTimeSeconds: number
+    }
+  >
   exercises: Record<string, number>
 }
 
@@ -34,6 +41,16 @@ export type PersonalBestMode = 'set' | 'total'
 export type ChartRange = 7 | 30 | 90
 export type ChartAggregation = 'day' | 'week' | 'month'
 export type RunningTrendMetric = 'distance' | 'pace'
+
+export type UserPreferences = {
+  theme: Theme
+  personalBestMode: PersonalBestMode
+  chartRange: ChartRange
+  chartAggregation: ChartAggregation
+  showOnlyGoalRows: boolean
+  logStartDate: string
+  logEndDate: string
+}
 
 export type ChartMetric = {
   key: string

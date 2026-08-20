@@ -1,6 +1,7 @@
 import {
   dateKeyFromDate,
   exerciseTypes,
+  getDistanceTimeActivityValue,
   getNonRunningExerciseTypes,
   getExerciseValue,
   getMonthStart,
@@ -110,12 +111,18 @@ export const buildSummaryChartData = ({
     date.setDate(endDate.getDate() - (chartRange - 1 - index))
     const dateKey = dateKeyFromDate(date)
     const entry = entriesByDate.get(dateKey)
+    const runningExercise = exerciseTypes.find(
+      (exercise) => exercise.key === 'running' && exercise.kind === 'distanceTime',
+    )
+    const running = entry && runningExercise
+      ? getDistanceTimeActivityValue(entry, runningExercise)
+      : undefined
 
     return {
       date: dateKey,
-      distance: entry?.running?.distanceKm ?? 0,
-      runTimeSeconds: entry?.running?.time
-        ? (parseDurationSeconds(entry.running.time) ?? 0)
+      distance: running?.distanceKm ?? 0,
+      runTimeSeconds: running?.time
+        ? (parseDurationSeconds(running.time) ?? 0)
         : 0,
       exercises: Object.fromEntries(
         getNonRunningExerciseTypes(exerciseTypes).map((exercise) => [

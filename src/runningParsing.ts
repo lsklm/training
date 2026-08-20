@@ -3,7 +3,13 @@ import {
   parseDurationSeconds,
   sumDistance,
 } from './dateSummaries.js'
-import type { RunningSet, TrainingEntry } from './entryTypes.js'
+import { getDistanceTimeExerciseValue } from './exerciseParsing.js'
+import {
+  runningExerciseKey,
+  type ExerciseType,
+  type RunningSet,
+  type TrainingEntry,
+} from './entryTypes.js'
 
 const splitRunParts = (value: string) =>
   value
@@ -162,3 +168,10 @@ export const mergeRunning = (
     ],
   })
 }
+
+export const getDistanceTimeActivityValue = (
+  entry: TrainingEntry,
+  exercise: ExerciseType,
+) =>
+  getDistanceTimeExerciseValue(entry, exercise.key) ??
+  (exercise.key === runningExerciseKey ? normalizeRunning(entry.running) : undefined)

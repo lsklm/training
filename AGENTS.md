@@ -23,7 +23,7 @@ CSS should stay in the relevant file under `src/styles/`; add new theme values a
 
 ## Testing Guidelines
 
-Use the built-in Node test runner, Testing Library, and jsdom. Name test files `*.test.ts` or `*.test.tsx` under `tests/`. Add focused tests for data parsing, validation, API writes, and user flows when behavior changes. Run `npm test` before handing off code; run `npm run screenshots` for layout or theme changes.
+Use the built-in Node test runner, Testing Library, and jsdom. Name test files `*.test.ts` or `*.test.tsx` under `tests/`. Add focused tests for data parsing, validation, API writes, and user flows when behavior changes. Run `npm test` before handing off code. Run `npm run screenshots` only when explicitly requested.
 
 ## Commit & Pull Request Guidelines
 

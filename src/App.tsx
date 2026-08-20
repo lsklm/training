@@ -4,7 +4,7 @@ import {
   defaultExerciseTypes,
   exerciseTypes,
   getNonRunningExerciseTypes,
-  getDistanceTimeExerciseValue,
+  getDistanceTimeActivityValue,
   getExerciseSets,
   getExerciseValue,
   getWeightedExerciseSets,
@@ -32,6 +32,7 @@ import type {
   RunningTrendMetric,
   Theme,
   GoalSettings,
+  UserPreferences,
 } from './appTypes.js'
 import { formatDate, formatPace, formatStatValue, today } from './formatters.js'
 import {
@@ -57,6 +58,7 @@ import { SummaryChartSection } from './components/SummaryChartSection.js'
 import './App.css'
 
 const themeStorageKey = 'training-log:theme'
+const userPreferencesStorageKey = 'training-log:user-preferences'
 const exerciseSettingsStorageKey = 'training-log:exercise-types'
 const goalSettingsStorageKey = 'training-log:goal-settings'
 
@@ -105,14 +107,15 @@ const getStoredExerciseTypes = () => {
           key: exercise.key.trim(),
           label: exercise.label.trim(),
           kind: exercise.kind ?? 'sets',
+          showTrend:
+            exercise.kind === 'distanceTime' && exercise.showTrend === true,
         },
       ]
     })
 
-    return [
-      defaultExerciseTypes[0],
-      ...validatedExerciseTypes.filter((exercise) => !isRunningExercise(exercise)),
-    ]
+    return validatedExerciseTypes.length > 0
+      ? validatedExerciseTypes
+      : defaultExerciseTypes
   } catch {
     return defaultExerciseTypes
   }
@@ -177,15 +180,28 @@ const getStoredGoalSettings = () => {
 
 const emptyExerciseTotals = (sourceExerciseTypes: ExerciseType[]) =>
   Object.fromEntries(
-    getNonRunningExerciseTypes(sourceExerciseTypes).map((exercise) => [
-      exercise.key,
-      0,
-    ]),
+    getNonRunningExerciseTypes(sourceExerciseTypes)
+      .filter((exercise) => exercise.kind !== 'distanceTime')
+      .map((exercise) => [exercise.key, 0]),
+  )
+
+const emptyDistanceTimeTotals = (sourceExerciseTypes: ExerciseType[]) =>
+  Object.fromEntries(
+    sourceExerciseTypes
+      .filter((exercise) => exercise.kind === 'distanceTime')
+      .map((exercise) => [
+        exercise.key,
+        {
+          distance: 0,
+          runTimeSeconds: 0,
+        },
+      ]),
   )
 
 const emptyTotals = (sourceExerciseTypes: ExerciseType[]): PeriodTotals => ({
   distance: 0,
   runTimeSeconds: 0,
+  distanceTime: emptyDistanceTimeTotals(sourceExerciseTypes),
   exercises: emptyExerciseTotals(sourceExerciseTypes),
 })
 
@@ -202,15 +218,34 @@ const getTotalsBetween = (
       return totals
     }
 
-    totals.distance += entry.running?.distanceKm ?? 0
-    totals.runTimeSeconds += entry.running?.time
-      ? (parseDurationSeconds(entry.running.time) ?? 0)
-      : 0
-    getNonRunningExerciseTypes(sourceExerciseTypes).forEach((exercise) => {
+    sourceExerciseTypes
+      .filter((exercise) => exercise.kind === 'distanceTime')
+      .forEach((exercise) => {
+        const distanceTime = getDistanceTimeActivityValue(entry, exercise)
+
+        if (!distanceTime) {
+          return
+        }
+
+        totals.distanceTime[exercise.key].distance += distanceTime.distanceKm
+        totals.distanceTime[exercise.key].runTimeSeconds += distanceTime.time
+          ? (parseDurationSeconds(distanceTime.time) ?? 0)
+          : 0
+
+        if (isRunningExercise(exercise)) {
+          totals.distance += distanceTime.distanceKm
+          totals.runTimeSeconds += distanceTime.time
+            ? (parseDurationSeconds(distanceTime.time) ?? 0)
+            : 0
+        }
+      })
+    getNonRunningExerciseTypes(sourceExerciseTypes)
+      .filter((exercise) => exercise.kind !== 'distanceTime')
+      .forEach((exercise) => {
       totals.exercises[exercise.key] =
         getExerciseValue(totals, exercise.key) +
         getExerciseValue(entry, exercise.key)
-    })
+      })
 
     return totals
   }, emptyTotals(sourceExerciseTypes))
@@ -228,59 +263,89 @@ const getPersonalBests = (
 ) => {
   const dailyEntries = summarizeEntries(sourceEntries)
 
-  const bestDistanceEntry = dailyEntries.reduce<TrainingEntry | null>(
-    (bestEntry, entry) => {
-      if (!entry.running) {
-        return bestEntry
-      }
+  const distanceTimeBests = sourceExerciseTypes
+    .filter((exercise) => exercise.kind === 'distanceTime')
+    .flatMap((exercise) => {
+      const bestDistanceEntry = dailyEntries.reduce<TrainingEntry | null>(
+        (bestEntry, entry) => {
+          const distanceTime = getDistanceTimeActivityValue(entry, exercise)
 
-      if (
-        !bestEntry?.running ||
-        entry.running.distanceKm > bestEntry.running.distanceKm
-      ) {
-        return entry
-      }
+          if (!distanceTime) {
+            return bestEntry
+          }
 
-      return bestEntry
-    },
-    null,
-  )
+          const bestDistanceTime = bestEntry
+            ? getDistanceTimeActivityValue(bestEntry, exercise)
+            : undefined
 
-  const bestPaceEntry = dailyEntries.reduce<TrainingEntry | null>(
-    (bestEntry, entry) => {
-      if (!entry.running) {
-        return bestEntry
-      }
+          return !bestDistanceTime ||
+            distanceTime.distanceKm > bestDistanceTime.distanceKm
+            ? entry
+            : bestEntry
+        },
+        null,
+      )
 
-      const entrySeconds = entry.running.time
-        ? parseDurationSeconds(entry.running.time)
-        : null
-      const bestSeconds = bestEntry?.running?.time
-        ? parseDurationSeconds(bestEntry.running.time)
-        : null
+      const bestPaceEntry = dailyEntries.reduce<TrainingEntry | null>(
+        (bestEntry, entry) => {
+          const distanceTime = getDistanceTimeActivityValue(entry, exercise)
 
-      if (
-        entrySeconds === null ||
-        entry.running.distanceKm <= 0 ||
-        (bestSeconds !== null &&
-          bestEntry?.running &&
-          entrySeconds / entry.running.distanceKm >=
-            bestSeconds / bestEntry.running.distanceKm)
-      ) {
-        return bestEntry
-      }
+          if (!distanceTime?.time) {
+            return bestEntry
+          }
 
-      return entry
-    },
-    null,
-  )
+          const entrySeconds = parseDurationSeconds(distanceTime.time)
+          const bestDistanceTime = bestEntry
+            ? getDistanceTimeActivityValue(bestEntry, exercise)
+            : undefined
+          const bestSeconds = bestDistanceTime?.time
+            ? parseDurationSeconds(bestDistanceTime.time)
+            : null
 
-  const exerciseBests = getNonRunningExerciseTypes(sourceExerciseTypes).map((exercise) => {
+          if (
+            entrySeconds === null ||
+            distanceTime.distanceKm <= 0 ||
+            (bestSeconds !== null &&
+              bestDistanceTime &&
+              entrySeconds / distanceTime.distanceKm >=
+                bestSeconds / bestDistanceTime.distanceKm)
+          ) {
+            return bestEntry
+          }
+
+          return entry
+        },
+        null,
+      )
+      const bestDistance = bestDistanceEntry
+        ? getDistanceTimeActivityValue(bestDistanceEntry, exercise)
+        : undefined
+      const bestPace = bestPaceEntry
+        ? getDistanceTimeActivityValue(bestPaceEntry, exercise)
+        : undefined
+
+      return [
+        {
+          label: `${exercise.label} distance`,
+          value: bestDistance
+            ? formatStatValue(bestDistance.distanceKm, 'km')
+            : '-',
+          date: bestDistanceEntry?.date ?? '',
+        },
+        {
+          label: `${exercise.label} pace`,
+          value: bestPace?.time
+            ? formatPace(bestPace.distanceKm, bestPace.time)
+            : '-',
+          date: bestPaceEntry?.date ?? '',
+        },
+      ]
+    })
+
+  const exerciseBests = getNonRunningExerciseTypes(sourceExerciseTypes)
+    .filter((exercise) => exercise.kind !== 'distanceTime')
+    .map((exercise) => {
     const getExerciseBestValue = (entry: TrainingEntry) => {
-      if (exercise.kind === 'distanceTime') {
-        return getDistanceTimeExerciseValue(entry, exercise.key)?.distanceKm ?? 0
-      }
-
       if (personalBestMode === 'total') {
         return getExerciseValue(entry, exercise.key)
       }
@@ -313,32 +378,14 @@ const getPersonalBests = (
               getExerciseBestValue(bestEntry),
               exercise.kind === 'weightedSets' && personalBestMode === 'set'
                 ? 'kg'
-                : exercise.kind === 'distanceTime'
-                  ? 'km'
-                  : '',
+                : '',
             )
           : '-',
       date: bestEntry ? bestEntry.date : '',
     }
   })
 
-  return [
-    {
-      label: 'Distance',
-      value: bestDistanceEntry?.running
-        ? formatStatValue(bestDistanceEntry.running.distanceKm, 'km')
-        : '-',
-      date: bestDistanceEntry?.date ?? '',
-    },
-    {
-      label: 'Pace',
-      value: bestPaceEntry?.running?.time
-        ? formatPace(bestPaceEntry.running.distanceKm, bestPaceEntry.running.time)
-        : '-',
-      date: bestPaceEntry?.date ?? '',
-    },
-    ...exerciseBests,
-  ]
+  return [...distanceTimeBests, ...exerciseBests]
 }
 
 const getPreferredTheme = (): Theme => {
@@ -357,6 +404,74 @@ const getPreferredTheme = (): Theme => {
   return window.matchMedia('(prefers-color-scheme: dark)').matches
     ? 'dark'
     : 'light'
+}
+
+const isChartRange = (value: unknown): value is ChartRange =>
+  value === 7 || value === 30 || value === 90
+
+const isChartAggregation = (value: unknown): value is ChartAggregation =>
+  value === 'day' || value === 'week' || value === 'month'
+
+const getDefaultUserPreferences = (): UserPreferences => ({
+  theme: getPreferredTheme(),
+  personalBestMode: 'set',
+  chartRange: 30,
+  chartAggregation: 'day',
+  showOnlyGoalRows: false,
+  logStartDate: '',
+  logEndDate: '',
+})
+
+const getStoredUserPreferences = (): UserPreferences => {
+  const defaultPreferences = getDefaultUserPreferences()
+
+  try {
+    const storedPreferences = JSON.parse(
+      window.localStorage.getItem(userPreferencesStorageKey) ?? 'null',
+    ) as unknown
+
+    if (
+      typeof storedPreferences !== 'object' ||
+      storedPreferences === null ||
+      Array.isArray(storedPreferences)
+    ) {
+      return defaultPreferences
+    }
+
+    const candidate = storedPreferences as Record<string, unknown>
+
+    return {
+      theme:
+        candidate.theme === 'light' || candidate.theme === 'dark'
+          ? candidate.theme
+          : defaultPreferences.theme,
+      personalBestMode:
+        candidate.personalBestMode === 'set' ||
+        candidate.personalBestMode === 'total'
+          ? candidate.personalBestMode
+          : defaultPreferences.personalBestMode,
+      chartRange: isChartRange(candidate.chartRange)
+        ? candidate.chartRange
+        : defaultPreferences.chartRange,
+      chartAggregation: isChartAggregation(candidate.chartAggregation)
+        ? candidate.chartAggregation
+        : defaultPreferences.chartAggregation,
+      showOnlyGoalRows:
+        typeof candidate.showOnlyGoalRows === 'boolean'
+          ? candidate.showOnlyGoalRows
+          : defaultPreferences.showOnlyGoalRows,
+      logStartDate:
+        typeof candidate.logStartDate === 'string'
+          ? candidate.logStartDate
+          : defaultPreferences.logStartDate,
+      logEndDate:
+        typeof candidate.logEndDate === 'string'
+          ? candidate.logEndDate
+          : defaultPreferences.logEndDate,
+    }
+  } catch {
+    return defaultPreferences
+  }
 }
 
 const prefersReducedMotion = () =>
@@ -414,7 +529,10 @@ function App() {
     saveEntries,
     setSaveStatus,
   } = useEntries()
-  const [theme, setTheme] = useState<Theme>(getPreferredTheme)
+  const [userPreferences, setUserPreferences] = useState<UserPreferences>(
+    getStoredUserPreferences,
+  )
+  const [theme, setTheme] = useState<Theme>(userPreferences.theme)
   const [configuredExerciseTypes, setConfiguredExerciseTypes] = useState<
     ExerciseType[]
   >(() => {
@@ -438,14 +556,21 @@ function App() {
   const [includeEmptyRunningPeriods, setIncludeEmptyRunningPeriods] =
     useState(false)
   const [showRunningMovingAverage, setShowRunningMovingAverage] = useState(true)
-  const [personalBestMode, setPersonalBestMode] =
-    useState<PersonalBestMode>('set')
-  const [showOnlyGoalRows, setShowOnlyGoalRows] = useState(false)
-  const [logStartDate, setLogStartDate] = useState('')
-  const [logEndDate, setLogEndDate] = useState('')
-  const [chartRange, setChartRange] = useState<ChartRange>(30)
+  const [selectedRunningTrendExerciseKey, setSelectedRunningTrendExerciseKey] =
+    useState(defaultExerciseTypes[0].key)
+  const [personalBestMode, setPersonalBestMode] = useState<PersonalBestMode>(
+    userPreferences.personalBestMode,
+  )
+  const [showOnlyGoalRows, setShowOnlyGoalRows] = useState(
+    userPreferences.showOnlyGoalRows,
+  )
+  const [logStartDate, setLogStartDate] = useState(userPreferences.logStartDate)
+  const [logEndDate, setLogEndDate] = useState(userPreferences.logEndDate)
+  const [chartRange, setChartRange] = useState<ChartRange>(
+    userPreferences.chartRange,
+  )
   const [chartAggregation, setChartAggregation] =
-    useState<ChartAggregation>('day')
+    useState<ChartAggregation>(userPreferences.chartAggregation)
   const chartMetrics = useMemo(
     () => buildChartMetrics(configuredExerciseTypes),
     [configuredExerciseTypes],
@@ -472,10 +597,14 @@ function App() {
   const [highlightedLogDate, setHighlightedLogDate] = useState<string | null>(null)
 
   const saveExerciseTypes = useCallback((nextExerciseTypes: ExerciseType[]) => {
-    const normalizedExerciseTypes = [
-      defaultExerciseTypes[0],
-      ...nextExerciseTypes.filter((exercise) => !isRunningExercise(exercise)),
-    ]
+    const normalizedExerciseTypes =
+      nextExerciseTypes.length > 0
+        ? nextExerciseTypes.map((exercise) => ({
+            ...exercise,
+            showTrend:
+              exercise.kind === 'distanceTime' && exercise.showTrend === true,
+          }))
+        : defaultExerciseTypes
 
     syncExerciseTypes(normalizedExerciseTypes)
     window.localStorage.setItem(
@@ -621,6 +750,21 @@ function App() {
   const selectedStat =
     chartDayTargets.find((stat) => stat.date === selectedStatDate) ?? null
 
+  const trendExerciseOptions = useMemo(
+    () =>
+      configuredExerciseTypes.filter(
+        (exercise) =>
+          exercise.kind === 'distanceTime' && exercise.showTrend === true,
+      ),
+    [configuredExerciseTypes],
+  )
+  const selectedTrendExercise =
+    trendExerciseOptions.find(
+      (exercise) => exercise.key === selectedRunningTrendExerciseKey,
+    ) ??
+    trendExerciseOptions[0] ??
+    defaultExerciseTypes[0]
+
   const runningTrendData = useMemo(
     () =>
       buildRunningTrendData({
@@ -628,12 +772,14 @@ function App() {
         includeEmptyRunningPeriods,
         runningTrendAggregation,
         runningTrendMetric,
+        trendExercise: selectedTrendExercise,
       }),
     [
       entries,
       includeEmptyRunningPeriods,
       runningTrendAggregation,
       runningTrendMetric,
+      selectedTrendExercise,
     ],
   )
   const {
@@ -700,6 +846,22 @@ function App() {
     setGoalSettings(nextGoalSettings)
   }
 
+  const saveUserPreferences = (nextUserPreferences: UserPreferences) => {
+    window.localStorage.setItem(
+      userPreferencesStorageKey,
+      JSON.stringify(nextUserPreferences),
+    )
+    setUserPreferences(nextUserPreferences)
+    setTheme(nextUserPreferences.theme)
+    setPersonalBestMode(nextUserPreferences.personalBestMode)
+    setChartRange(nextUserPreferences.chartRange)
+    setChartAggregation(nextUserPreferences.chartAggregation)
+    setSelectedStatDate(null)
+    setShowOnlyGoalRows(nextUserPreferences.showOnlyGoalRows)
+    setLogStartDate(nextUserPreferences.logStartDate)
+    setLogEndDate(nextUserPreferences.logEndDate)
+  }
+
   const startAdmin = () => {
     openAdmin()
     setAdminOpen(true)
@@ -760,12 +922,10 @@ function App() {
     <main className="app-shell">
       <AppHeader
         entryCount={entries.length}
-        theme={theme}
         importInputRef={importInputRef}
         importEntries={importEntries}
         exportEntries={exportEntries}
         openAdmin={startAdmin}
-        setTheme={setTheme}
       />
 
       <EntryForm
@@ -807,24 +967,30 @@ function App() {
         toggleMetric={toggleMetric}
       />
 
-      <RunningTrendSection
-        runningTrend={runningTrend}
-        runningTrendTargets={runningTrendTargets}
-        selectedRunningTrendPoint={selectedRunningTrendPoint}
-        runningTrendMetric={runningTrendMetric}
-        runningTrendAggregation={runningTrendAggregation}
-        chartAggregations={chartAggregations}
-        includeEmptyRunningPeriods={includeEmptyRunningPeriods}
-        showRunningMovingAverage={showRunningMovingAverage}
-        hasRunningTrendData={hasRunningTrendData}
-        hasRunningTrendMetricData={hasRunningTrendMetricData}
-        focusSiblingControl={focusSiblingControl}
-        setSelectedRunningTrendDate={setSelectedRunningTrendDate}
-        setRunningTrendMetric={setRunningTrendMetric}
-        setRunningTrendAggregation={setRunningTrendAggregation}
-        setIncludeEmptyRunningPeriods={setIncludeEmptyRunningPeriods}
-        setShowRunningMovingAverage={setShowRunningMovingAverage}
-      />
+      {trendExerciseOptions.length > 0 && (
+        <RunningTrendSection
+          runningTrend={runningTrend}
+          runningTrendTargets={runningTrendTargets}
+          selectedRunningTrendPoint={selectedRunningTrendPoint}
+          runningTrendMetric={runningTrendMetric}
+          runningTrendExerciseLabel={selectedTrendExercise.label}
+          runningTrendExerciseOptions={trendExerciseOptions}
+          selectedRunningTrendExerciseKey={selectedTrendExercise.key}
+          runningTrendAggregation={runningTrendAggregation}
+          chartAggregations={chartAggregations}
+          includeEmptyRunningPeriods={includeEmptyRunningPeriods}
+          showRunningMovingAverage={showRunningMovingAverage}
+          hasRunningTrendData={hasRunningTrendData}
+          hasRunningTrendMetricData={hasRunningTrendMetricData}
+          focusSiblingControl={focusSiblingControl}
+          setSelectedRunningTrendDate={setSelectedRunningTrendDate}
+          setSelectedRunningTrendExerciseKey={setSelectedRunningTrendExerciseKey}
+          setRunningTrendMetric={setRunningTrendMetric}
+          setRunningTrendAggregation={setRunningTrendAggregation}
+          setIncludeEmptyRunningPeriods={setIncludeEmptyRunningPeriods}
+          setShowRunningMovingAverage={setShowRunningMovingAverage}
+        />
+      )}
 
       <LogSection
         entries={visibleLogEntries}
@@ -861,11 +1027,15 @@ function App() {
         <AdminSettingsModal
           exerciseTypes={configuredExerciseTypes}
           goalSettings={goalSettings}
+          userPreferences={userPreferences}
+          chartAggregations={chartAggregations}
+          chartRanges={chartRanges}
           adminModalRef={adminModalRef}
           adminCloseButtonRef={adminCloseButtonRef}
           closeAdmin={closeAdmin}
           saveExerciseTypes={saveExerciseTypes}
           saveGoalSettings={saveGoalSettings}
+          saveUserPreferences={saveUserPreferences}
         />
       )}
 

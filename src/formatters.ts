@@ -3,6 +3,7 @@ import {
   dateKeyFromDate,
   formatDurationSeconds,
   getDistanceTimeExerciseValue,
+  getDistanceTimeActivityValue,
   getExerciseValue,
   getWeightedExerciseSets,
   parseEntryDate,
@@ -54,6 +55,49 @@ export const formatRunningDetails = (running: TrainingEntry['running']) =>
         )
         .join(', ')}`
     : ''
+
+export const formatDistanceTimeDetails = (
+  source: TrainingEntry,
+  exercise: ExerciseType,
+) => {
+  const distanceTime = getDistanceTimeActivityValue(source, exercise)
+
+  return distanceTime?.sets && distanceTime.sets.length > 1
+    ? `Sets: ${distanceTime.sets
+        .map(
+          (set) =>
+            `${formatStatValue(set.distanceKm, 'km')}${
+              set.time ? ` ${set.time}` : ''
+            }`,
+        )
+        .join(', ')}`
+    : ''
+}
+
+export const formatDistanceTimeDistance = (
+  source: TrainingEntry,
+  exercise: ExerciseType,
+) => {
+  const distanceTime = getDistanceTimeActivityValue(source, exercise)
+
+  return distanceTime ? formatStatValue(distanceTime.distanceKm, 'km') : ''
+}
+
+export const formatDistanceTimeTime = (
+  source: TrainingEntry,
+  exercise: ExerciseType,
+) => getDistanceTimeActivityValue(source, exercise)?.time ?? ''
+
+export const formatDistanceTimePace = (
+  source: TrainingEntry,
+  exercise: ExerciseType,
+) => {
+  const distanceTime = getDistanceTimeActivityValue(source, exercise)
+
+  return distanceTime?.time
+    ? formatPace(distanceTime.distanceKm, distanceTime.time)
+    : ''
+}
 
 export const formatExerciseSets = (sets?: number[]) =>
   sets && sets.length > 1 ? `Sets: ${sets.join(', ')}` : ''

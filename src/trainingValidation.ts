@@ -7,6 +7,7 @@ import {
 import { normalizeRunning } from './runningParsing.js'
 import {
   trainingLogSchemaVersion,
+  runningExerciseKey,
   type DistanceTimeExerciseValue,
   type ExerciseEntryValue,
   type TrainingEntry,
@@ -96,18 +97,25 @@ export const validateImportedEntries = (
         )
       }
 
-      importedEntry.running = normalizeRunning({
-        distanceKm: entry.running.distanceKm,
-        ...(entry.running.time ? { time: entry.running.time } : {}),
-        ...(sets && sets.length > 0
-          ? {
-              sets: sets.map((set) => ({
-                distanceKm: set.distanceKm as number,
-                ...(typeof set.time === 'string' ? { time: set.time } : {}),
-              })),
-            }
-          : {}),
-      })
+      const running = normalizeRunning({
+          distanceKm: entry.running.distanceKm,
+          ...(entry.running.time ? { time: entry.running.time } : {}),
+          ...(sets && sets.length > 0
+            ? {
+                sets: sets.map((set) => ({
+                  distanceKm: set.distanceKm as number,
+                  ...(typeof set.time === 'string' ? { time: set.time } : {}),
+                })),
+              }
+            : {}),
+        })
+
+      if (running) {
+        importedEntry.exercises = {
+          ...(importedEntry.exercises ?? {}),
+          [runningExerciseKey]: running,
+        }
+      }
     }
 
     if (entry.exercises !== undefined) {
@@ -225,11 +233,14 @@ export const validateImportedEntries = (
       })
 
       if (Object.keys(exercises).length > 0) {
-        importedEntry.exercises = exercises
+        importedEntry.exercises = {
+          ...(importedEntry.exercises ?? {}),
+          ...exercises,
+        }
       }
     }
 
-    if (!importedEntry.running && !importedEntry.exercises && !importedEntry.notes) {
+    if (!importedEntry.exercises && !importedEntry.notes) {
       throw new Error(`${entryLabel} needs running data, exercise counts, or notes.`)
     }
 

@@ -1,5 +1,5 @@
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
-import type { ExerciseEntryValue } from '../trainingData.js'
+import type { ExerciseEntryValue, ExerciseType } from '../trainingData.js'
 import type {
   ChartAggregation,
   ChartMetric,
@@ -112,12 +112,15 @@ export type SummaryChartLegendProps = {
 
 export type RunningTrendControlsProps = {
   runningTrendMetric: RunningTrendMetric
+  runningTrendExerciseOptions: ExerciseType[]
+  selectedRunningTrendExerciseKey: string
   runningTrendAggregation: ChartAggregation
   chartAggregations: Array<{ label: string; value: ChartAggregation }>
   includeEmptyRunningPeriods: boolean
   showRunningMovingAverage: boolean
   focusSiblingControl: FocusSiblingControl
   setSelectedRunningTrendDate: (date: string | null) => void
+  setSelectedRunningTrendExerciseKey: (exerciseKey: string) => void
   setRunningTrendMetric: (metric: RunningTrendMetric) => void
   setRunningTrendAggregation: (aggregation: ChartAggregation) => void
   setIncludeEmptyRunningPeriods: (includeEmptyPeriods: boolean) => void

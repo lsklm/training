@@ -3,12 +3,8 @@ import type { FormEvent } from 'react'
 import type { TrainingForm } from '../appTypes.js'
 import {
   formatExerciseInputValue,
-  formatRunningDistanceInput,
-  formatRunningTimeInput,
-  getNonRunningExerciseTypes,
   normalizeExerciseValue,
   parseExerciseInput,
-  parseRunningInput,
 } from '../trainingData.js'
 import type { ExerciseType, TrainingEntry } from '../trainingData.js'
 import { today } from '../formatters.js'
@@ -20,7 +16,7 @@ const defaultForm = (exerciseTypes: ExerciseType[]): TrainingForm => ({
   runningDistance: '',
   runningTime: '',
   exercises: Object.fromEntries(
-    getNonRunningExerciseTypes(exerciseTypes).map((exercise) => [exercise.key, '']),
+    exerciseTypes.map((exercise) => [exercise.key, '']),
   ),
   notes: '',
 })
@@ -30,9 +26,8 @@ const buildEntry = (
   exerciseTypes: ExerciseType[],
   id: string = crypto.randomUUID(),
 ): TrainingEntry | string => {
-  const hasRun = entryForm.runningDistance !== '' || entryForm.runningTime !== ''
   const activeExerciseKeys = new Set(
-    getNonRunningExerciseTypes(exerciseTypes).map((exercise) => exercise.key),
+    exerciseTypes.map((exercise) => exercise.key),
   )
   const exerciseEntries = Object.entries(entryForm.exercises).filter(
     ([exerciseKey, value]) => activeExerciseKeys.has(exerciseKey) && value !== '',
@@ -40,23 +35,13 @@ const buildEntry = (
   const hasExercises = exerciseEntries.length > 0
   const notes = entryForm.notes.trim()
 
-  if (!hasRun && !hasExercises && !notes) {
+  if (!hasExercises && !notes) {
     return 'Add at least one training value or note.'
-  }
-
-  const running = parseRunningInput(entryForm.runningDistance, entryForm.runningTime)
-
-  if (typeof running === 'string') {
-    return running
   }
 
   const entry: TrainingEntry = {
     id,
     date: entryForm.date,
-  }
-
-  if (running) {
-    entry.running = running
   }
 
   if (hasExercises) {
@@ -82,7 +67,7 @@ const buildEntry = (
     }
   }
 
-  if (!entry.running && !entry.exercises && !notes) {
+  if (!entry.exercises && !notes) {
     return 'Add at least one training value or note.'
   }
 
@@ -98,10 +83,10 @@ const entryToForm = (
   exerciseTypes: ExerciseType[],
 ): TrainingForm => ({
   date: entry.date,
-  runningDistance: formatRunningDistanceInput(entry.running),
-  runningTime: formatRunningTimeInput(entry.running),
+  runningDistance: '',
+  runningTime: '',
   exercises: Object.fromEntries(
-    getNonRunningExerciseTypes(exerciseTypes).map((exercise) => [
+    exerciseTypes.map((exercise) => [
       exercise.key,
       formatExerciseInputValue(entry, exercise.key, exercise.kind),
     ]),

@@ -3,19 +3,29 @@ import type { FormEvent, MutableRefObject } from 'react'
 import type { ExerciseKind, ExerciseType } from '../trainingData.js'
 import {
   getNonRunningExerciseTypes,
-  isRunningExercise,
   parseDurationSeconds,
 } from '../trainingData.js'
-import type { GoalSettings } from '../appTypes.js'
+import type {
+  ChartAggregation,
+  ChartRange,
+  GoalSettings,
+  PersonalBestMode,
+  Theme,
+  UserPreferences,
+} from '../appTypes.js'
 
 type AdminSettingsModalProps = {
   exerciseTypes: ExerciseType[]
   goalSettings: GoalSettings
+  userPreferences: UserPreferences
+  chartAggregations: Array<{ label: string; value: ChartAggregation }>
+  chartRanges: ChartRange[]
   adminModalRef: MutableRefObject<HTMLElement | null>
   adminCloseButtonRef: MutableRefObject<HTMLButtonElement | null>
   closeAdmin: () => void
   saveExerciseTypes: (exerciseTypes: ExerciseType[]) => void
   saveGoalSettings: (goalSettings: GoalSettings) => void
+  saveUserPreferences: (userPreferences: UserPreferences) => void
 }
 
 const createExerciseKey = (label: string, existingKeys: Set<string>) => {
@@ -39,16 +49,28 @@ const createExerciseKey = (label: string, existingKeys: Set<string>) => {
   return key
 }
 
+const exerciseKindLabels: Record<ExerciseKind, string> = {
+  sets: 'Sets',
+  weightedSets: 'Sets + weight',
+  distanceTime: 'Distance + time',
+}
+
 export function AdminSettingsModal({
   exerciseTypes,
   goalSettings,
+  userPreferences,
+  chartAggregations,
+  chartRanges,
   adminModalRef,
   adminCloseButtonRef,
   closeAdmin,
   saveExerciseTypes,
   saveGoalSettings,
+  saveUserPreferences,
 }: AdminSettingsModalProps) {
   const [draftExercises, setDraftExercises] = useState(exerciseTypes)
+  const [draftUserPreferences, setDraftUserPreferences] =
+    useState<UserPreferences>(userPreferences)
   const [draftGoalSettings, setDraftGoalSettings] = useState({
     runDistanceKm: goalSettings.runBenchmark.distanceKm.toString(),
     runDistanceToleranceKm:
@@ -64,6 +86,9 @@ export function AdminSettingsModal({
   const [newExerciseLabel, setNewExerciseLabel] = useState('')
   const [newExerciseKind, setNewExerciseKind] =
     useState<ExerciseKind>('sets')
+  const [activeTab, setActiveTab] = useState<
+    'preferences' | 'exercises' | 'goals'
+  >('preferences')
   const [error, setError] = useState('')
 
   const updateDraftExercise = (
@@ -78,13 +103,13 @@ export function AdminSettingsModal({
     setError('')
   }
 
-  const updateDraftExerciseKind = (
+  const updateDraftExerciseTrend = (
     exerciseKey: string,
-    kind: ExerciseKind,
+    showTrend: boolean,
   ) => {
     setDraftExercises((current) =>
       current.map((exercise) =>
-        exercise.key === exerciseKey ? { ...exercise, kind } : exercise,
+        exercise.key === exerciseKey ? { ...exercise, showTrend } : exercise,
       ),
     )
     setError('')
@@ -105,7 +130,12 @@ export function AdminSettingsModal({
 
     setDraftExercises((current) => [
       ...current,
-      { key, label, kind: newExerciseKind },
+      {
+        key,
+        label,
+        kind: newExerciseKind,
+        showTrend: newExerciseKind === 'distanceTime' ? false : undefined,
+      },
     ])
     setNewExerciseLabel('')
     setError('')
@@ -141,13 +171,33 @@ export function AdminSettingsModal({
     setError('')
   }
 
+  const updateUserPreference = <Key extends keyof UserPreferences>(
+    key: Key,
+    value: UserPreferences[Key],
+  ) => {
+    setDraftUserPreferences((current) => ({ ...current, [key]: value }))
+    setError('')
+  }
+
   const saveAdminSettings = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+
+    if (
+      draftUserPreferences.logStartDate &&
+      draftUserPreferences.logEndDate &&
+      draftUserPreferences.logStartDate > draftUserPreferences.logEndDate
+    ) {
+      setError('Log start date cannot be after log end date.')
+      setActiveTab('preferences')
+      return
+    }
 
     const normalizedExercises = draftExercises.map((exercise) => ({
       key: exercise.key,
       label: exercise.label.trim(),
-      kind: isRunningExercise(exercise) ? 'distanceTime' : exercise.kind,
+      kind: exercise.kind,
+      showTrend:
+        exercise.kind === 'distanceTime' && exercise.showTrend === true,
     }))
     const hasEmptyLabel = normalizedExercises.some((exercise) => !exercise.label)
 
@@ -207,6 +257,7 @@ export function AdminSettingsModal({
       return
     }
 
+    saveUserPreferences(draftUserPreferences)
     saveExerciseTypes(normalizedExercises)
     saveGoalSettings({
       exercises: exerciseGoals,
@@ -231,160 +282,307 @@ export function AdminSettingsModal({
         onMouseDown={(event) => event.stopPropagation()}
       >
         <div>
-          <h2 id="admin-title">Admin</h2>
-          <p>
-            Manage exercise fields shown in forms, tables, summaries, and charts.
-          </p>
+          <h2 id="admin-title">Settings</h2>
         </div>
 
         <form className="admin-settings-form" onSubmit={saveAdminSettings}>
-          <section className="admin-settings-section">
-            <h3>Exercises</h3>
-            <div className="admin-exercise-list">
-              {draftExercises.map((exercise) => (
-                <div className="admin-exercise-row" key={exercise.key}>
-                  <label>
-                    <span>Label</span>
-                    <input
-                      type="text"
-                      value={exercise.label}
-                      disabled={isRunningExercise(exercise)}
-                      onChange={(event) =>
-                        updateDraftExercise(exercise.key, event.target.value)
-                      }
-                    />
-                  </label>
-                  <label>
-                    <span>Type</span>
-                    <select
-                      value={exercise.kind}
-                      disabled={isRunningExercise(exercise)}
-                      onChange={(event) =>
-                        updateDraftExerciseKind(
-                          exercise.key,
-                          event.target.value as ExerciseKind,
-                        )
-                      }
-                    >
-                      <option value="sets">Sets</option>
-                      <option value="weightedSets">Sets + weight</option>
-                      <option value="distanceTime">Distance + time</option>
-                    </select>
-                  </label>
-                  <button
-                    type="button"
-                    className="danger-button icon-button admin-remove-button"
-                    aria-label={`Remove ${exercise.label}`}
-                    disabled={isRunningExercise(exercise)}
-                    title="Remove"
-                    onClick={() => removeExercise(exercise.key)}
-                  >
-                    <svg viewBox="0 0 24 24" role="presentation" aria-hidden="true">
-                      <path d="M3 6h18" />
-                      <path d="M8 6V4h8v2" />
-                      <path d="M19 6l-1 14H6L5 6" />
-                      <path d="M10 11v5" />
-                      <path d="M14 11v5" />
-                    </svg>
-                  </button>
-                </div>
-              ))}
-            </div>
-
-            <div className="admin-add-exercise">
-              <label>
-                <span>New exercise</span>
-                <input
-                  type="text"
-                  value={newExerciseLabel}
-                  onChange={(event) => {
-                    setNewExerciseLabel(event.target.value)
-                    setError('')
-                  }}
-                />
-              </label>
-              <label>
-                <span>Type</span>
-                <select
-                  value={newExerciseKind}
-                  onChange={(event) => {
-                    setNewExerciseKind(event.target.value as ExerciseKind)
-                    setError('')
-                  }}
-                >
-                  <option value="sets">Sets</option>
-                  <option value="weightedSets">Sets + weight</option>
-                  <option value="distanceTime">Distance + time</option>
-                </select>
-              </label>
-              <button type="button" onClick={addExercise}>
-                Add
+          <div className="admin-tabs" role="tablist" aria-label="Settings sections">
+            {[
+              { key: 'preferences' as const, label: 'Preferences' },
+              { key: 'exercises' as const, label: 'Exercises' },
+              { key: 'goals' as const, label: 'Goals' },
+            ].map((tab) => (
+              <button
+                type="button"
+                role="tab"
+                id={`admin-${tab.key}-tab`}
+                aria-controls={`admin-${tab.key}-panel`}
+                aria-selected={activeTab === tab.key}
+                className={activeTab === tab.key ? 'active' : ''}
+                key={tab.key}
+                onClick={() => setActiveTab(tab.key)}
+              >
+                {tab.label}
               </button>
-            </div>
-          </section>
+            ))}
+          </div>
 
-          <section className="admin-settings-section">
-            <h3>Goals</h3>
-            <div className="admin-run-goals">
-              <label>
-                <span>Run distance</span>
-                <input
-                  type="number"
-                  min="0.01"
-                  step="0.01"
-                  inputMode="decimal"
-                  value={draftGoalSettings.runDistanceKm}
-                  onChange={(event) =>
-                    updateRunGoal('runDistanceKm', event.target.value)
-                  }
-                />
-              </label>
-              <label>
-                <span>Tolerance km</span>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  inputMode="decimal"
-                  value={draftGoalSettings.runDistanceToleranceKm}
-                  onChange={(event) =>
-                    updateRunGoal('runDistanceToleranceKm', event.target.value)
-                  }
-                />
-              </label>
-              <label>
-                <span>Run time</span>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  value={draftGoalSettings.runTime}
-                  onChange={(event) =>
-                    updateRunGoal('runTime', event.target.value)
-                  }
-                />
-              </label>
-            </div>
-            {draftExercises.length > 0 && (
-              <div className="admin-exercise-goals">
-                {getNonRunningExerciseTypes(draftExercises).map((exercise) => (
-                  <label key={exercise.key}>
-                    <span>{exercise.label}</span>
-                    <input
-                      aria-label={`${exercise.label} goal`}
-                      type="number"
-                      min="0"
-                      step="1"
-                      inputMode="numeric"
-                      value={draftGoalSettings.exercises[exercise.key] ?? ''}
-                      onChange={(event) =>
-                        updateExerciseGoal(exercise.key, event.target.value)
-                      }
-                    />
-                  </label>
+          {activeTab === 'preferences' && (
+            <section
+              className="admin-settings-section"
+              id="admin-preferences-panel"
+              role="tabpanel"
+              aria-labelledby="admin-preferences-tab"
+            >
+              <h3>Preferences</h3>
+              <div className="admin-preference-grid">
+                <label>
+                  <span>Theme</span>
+                  <select
+                    value={draftUserPreferences.theme}
+                    onChange={(event) =>
+                      updateUserPreference('theme', event.target.value as Theme)
+                    }
+                  >
+                    <option value="light">Light</option>
+                    <option value="dark">Dark</option>
+                  </select>
+                </label>
+                <label>
+                  <span>Personal best</span>
+                  <select
+                    value={draftUserPreferences.personalBestMode}
+                    onChange={(event) =>
+                      updateUserPreference(
+                        'personalBestMode',
+                        event.target.value as PersonalBestMode,
+                      )
+                    }
+                  >
+                    <option value="set">Best set</option>
+                    <option value="total">Best total</option>
+                  </select>
+                </label>
+                <label>
+                  <span>Chart range</span>
+                  <select
+                    value={draftUserPreferences.chartRange}
+                    onChange={(event) =>
+                      updateUserPreference(
+                        'chartRange',
+                        Number(event.target.value) as ChartRange,
+                      )
+                    }
+                  >
+                    {chartRanges.map((range) => (
+                      <option value={range} key={range}>
+                        {range} days
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  <span>Chart grouping</span>
+                  <select
+                    value={draftUserPreferences.chartAggregation}
+                    onChange={(event) =>
+                      updateUserPreference(
+                        'chartAggregation',
+                        event.target.value as ChartAggregation,
+                      )
+                    }
+                  >
+                    {chartAggregations.map((aggregation) => (
+                      <option value={aggregation.value} key={aggregation.value}>
+                        {aggregation.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  <span>Log rows</span>
+                  <select
+                    value={draftUserPreferences.showOnlyGoalRows ? 'goals' : 'all'}
+                    onChange={(event) =>
+                      updateUserPreference(
+                        'showOnlyGoalRows',
+                        event.target.value === 'goals',
+                      )
+                    }
+                  >
+                    <option value="all">All rows</option>
+                    <option value="goals">Goal rows</option>
+                  </select>
+                </label>
+                <label>
+                  <span>Log from</span>
+                  <input
+                    type="date"
+                    value={draftUserPreferences.logStartDate}
+                    max={draftUserPreferences.logEndDate || undefined}
+                    onChange={(event) =>
+                      updateUserPreference('logStartDate', event.target.value)
+                    }
+                  />
+                </label>
+                <label>
+                  <span>Log to</span>
+                  <input
+                    type="date"
+                    value={draftUserPreferences.logEndDate}
+                    min={draftUserPreferences.logStartDate || undefined}
+                    onChange={(event) =>
+                      updateUserPreference('logEndDate', event.target.value)
+                    }
+                  />
+                </label>
+              </div>
+            </section>
+          )}
+
+          {activeTab === 'exercises' && (
+            <section
+              className="admin-settings-section"
+              id="admin-exercises-panel"
+              role="tabpanel"
+              aria-labelledby="admin-exercises-tab"
+            >
+              <h3>Exercises</h3>
+              <div className="admin-exercise-list">
+                {draftExercises.map((exercise) => (
+                  <div className="admin-exercise-row" key={exercise.key}>
+                    <label>
+                      <span>Label</span>
+                      <input
+                        type="text"
+                        value={exercise.label}
+                        onChange={(event) =>
+                          updateDraftExercise(exercise.key, event.target.value)
+                        }
+                      />
+                    </label>
+                    <div className="admin-exercise-type">
+                      <span>Type</span>
+                      <strong>{exerciseKindLabels[exercise.kind]}</strong>
+                    </div>
+                    {exercise.kind === 'distanceTime' ? (
+                      <label className="admin-trend-control">
+                        <span>Trend</span>
+                        <input
+                          type="checkbox"
+                          checked={exercise.showTrend === true}
+                          onChange={(event) =>
+                            updateDraftExerciseTrend(
+                              exercise.key,
+                              event.target.checked,
+                            )
+                          }
+                        />
+                      </label>
+                    ) : (
+                      <div className="admin-trend-placeholder" aria-hidden="true" />
+                    )}
+                    <button
+                      type="button"
+                      className="icon-button admin-remove-button"
+                      aria-label={`Remove ${exercise.label}`}
+                      title="Remove"
+                      onClick={() => removeExercise(exercise.key)}
+                    >
+                      <svg viewBox="0 0 24 24" role="presentation" aria-hidden="true">
+                        <path d="M3 6h18" />
+                        <path d="M8 6V4h8v2" />
+                        <path d="M19 6l-1 14H6L5 6" />
+                        <path d="M10 11v5" />
+                        <path d="M14 11v5" />
+                      </svg>
+                    </button>
+                  </div>
                 ))}
               </div>
-            )}
-          </section>
+
+              <div className="admin-add-exercise">
+                <label>
+                  <span>New exercise</span>
+                  <input
+                    type="text"
+                    value={newExerciseLabel}
+                    onChange={(event) => {
+                      setNewExerciseLabel(event.target.value)
+                      setError('')
+                    }}
+                  />
+                </label>
+                <label>
+                  <span>Type</span>
+                  <select
+                    value={newExerciseKind}
+                    onChange={(event) => {
+                      setNewExerciseKind(event.target.value as ExerciseKind)
+                      setError('')
+                    }}
+                  >
+                    <option value="sets">Sets</option>
+                    <option value="weightedSets">Sets + weight</option>
+                    <option value="distanceTime">Distance + time</option>
+                  </select>
+                </label>
+                <button type="button" onClick={addExercise}>
+                  Add
+                </button>
+              </div>
+            </section>
+          )}
+
+          {activeTab === 'goals' && (
+            <section
+              className="admin-settings-section"
+              id="admin-goals-panel"
+              role="tabpanel"
+              aria-labelledby="admin-goals-tab"
+            >
+              <h3>Goals</h3>
+              <div className="admin-run-goals">
+                <label>
+                  <span>Run distance</span>
+                  <input
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    inputMode="decimal"
+                    value={draftGoalSettings.runDistanceKm}
+                    onChange={(event) =>
+                      updateRunGoal('runDistanceKm', event.target.value)
+                    }
+                  />
+                </label>
+                <label>
+                  <span>Tolerance km</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    inputMode="decimal"
+                    value={draftGoalSettings.runDistanceToleranceKm}
+                    onChange={(event) =>
+                      updateRunGoal('runDistanceToleranceKm', event.target.value)
+                    }
+                  />
+                </label>
+                <label>
+                  <span>Run time</span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={draftGoalSettings.runTime}
+                    onChange={(event) =>
+                      updateRunGoal('runTime', event.target.value)
+                    }
+                  />
+                </label>
+              </div>
+              {draftExercises.length > 0 && (
+                <div className="admin-exercise-goals">
+                  {getNonRunningExerciseTypes(draftExercises).map((exercise) => (
+                    <label key={exercise.key}>
+                      <span>{exercise.label}</span>
+                      <input
+                        aria-label={`${exercise.label} goal`}
+                        type="number"
+                        min="0"
+                        step="1"
+                        inputMode="numeric"
+                        value={draftGoalSettings.exercises[exercise.key] ?? ''}
+                        onChange={(event) =>
+                          updateExerciseGoal(exercise.key, event.target.value)
+                        }
+                      />
+                    </label>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
 
           {error && <p role="alert">{error}</p>}
 

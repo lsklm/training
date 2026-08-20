@@ -6,9 +6,12 @@ import {
 } from '../trainingData.js'
 import {
   formatDate,
+  formatDistanceTimeDetails,
+  formatDistanceTimeDistance,
+  formatDistanceTimePace,
+  formatDistanceTimeTime,
   formatExerciseDetails,
   formatExerciseDisplayValue,
-  formatRunningDetails,
 } from '../formatters.js'
 import type {
   ImportPreview,
@@ -34,6 +37,13 @@ export function ImportPreviewModal({
   cancelImport,
   confirmImport,
 }: ImportPreviewModalProps) {
+  const distanceTimeExercises = exerciseTypes.filter(
+    (exercise) => exercise.kind === 'distanceTime',
+  )
+  const countExercises = getNonRunningExerciseTypes(exerciseTypes).filter(
+    (exercise) => exercise.kind !== 'distanceTime',
+  )
+
   return (
     <div
       className="modal-backdrop"
@@ -73,9 +83,18 @@ export function ImportPreviewModal({
               <tr>
                 <th scope="col">Action</th>
                 <th scope="col">Date</th>
-                <th className="numeric" scope="col">Distance</th>
-                <th className="numeric" scope="col">Run time</th>
-                {getNonRunningExerciseTypes(exerciseTypes).map((exercise) => (
+                {distanceTimeExercises.flatMap((exercise) => [
+                  <th className="numeric" key={`${exercise.key}-distance`} scope="col">
+                    {exercise.label} distance
+                  </th>,
+                  <th className="numeric" key={`${exercise.key}-time`} scope="col">
+                    {exercise.label} time
+                  </th>,
+                  <th className="numeric" key={`${exercise.key}-pace`} scope="col">
+                    {exercise.label} pace
+                  </th>,
+                ])}
+                {countExercises.map((exercise) => (
                   <th className="numeric" key={exercise.key} scope="col">
                     {exercise.label}
                   </th>
@@ -85,8 +104,6 @@ export function ImportPreviewModal({
             </thead>
             <tbody>
               {importPreview.rows.map((row, index) => {
-                const runningDetails = formatRunningDetails(row.entry.running)
-
                 return (
                 <tr key={`${row.entry.date}-${row.action}-${index}`}>
                   <td>
@@ -99,29 +116,41 @@ export function ImportPreviewModal({
                       {formatDate(row.entry.date)}
                     </time>
                   </td>
-                  <td
-                    className={`numeric${runningDetails ? ' has-multiple-sets' : ''}`}
-                  >
-                    {row.entry.running ? (
-                      <span
-                        className="exercise-total-wrap"
-                        tabIndex={runningDetails ? 0 : undefined}
+                  {distanceTimeExercises.map((exercise) => {
+                    const details = formatDistanceTimeDetails(row.entry, exercise)
+
+                    return [
+                      <td
+                        className={`numeric${details ? ' has-multiple-sets' : ''}`}
+                        key={`${exercise.key}-distance`}
                       >
-                        <span className="exercise-total">
-                          {`${row.entry.running.distanceKm.toLocaleString()} km`}
-                        </span>
-                        {runningDetails && (
-                          <span className="set-tooltip" role="tooltip">
-                            {runningDetails}
+                        {formatDistanceTimeDistance(row.entry, exercise) ? (
+                          <span
+                            className="exercise-total-wrap"
+                            tabIndex={details ? 0 : undefined}
+                          >
+                            <span className="exercise-total">
+                              {formatDistanceTimeDistance(row.entry, exercise)}
+                            </span>
+                            {details && (
+                              <span className="set-tooltip" role="tooltip">
+                                {details}
+                              </span>
+                            )}
                           </span>
+                        ) : (
+                          ''
                         )}
-                      </span>
-                    ) : (
-                      ''
-                    )}
-                  </td>
-                  <td className="numeric">{row.entry.running?.time ?? ''}</td>
-                  {getNonRunningExerciseTypes(exerciseTypes).map((exercise) => {
+                      </td>,
+                      <td className="numeric" key={`${exercise.key}-time`}>
+                        {formatDistanceTimeTime(row.entry, exercise)}
+                      </td>,
+                      <td className="numeric" key={`${exercise.key}-pace`}>
+                        {formatDistanceTimePace(row.entry, exercise)}
+                      </td>,
+                    ]
+                  })}
+                  {countExercises.map((exercise) => {
                     const exerciseSets = getExerciseSets(
                       row.entry,
                       exercise.key,

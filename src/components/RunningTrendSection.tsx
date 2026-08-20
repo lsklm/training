@@ -2,6 +2,7 @@ import type {
   ChartAggregation,
   RunningTrendMetric,
 } from '../appTypes.js'
+import type { ExerciseType } from '../trainingData.js'
 import { ChartEmptyState } from './ChartEmptyState.js'
 import { RunningTrendControls } from './RunningTrendControls.js'
 import { RunningTrendLegend } from './RunningTrendLegend.js'
@@ -19,6 +20,9 @@ type RunningTrendSectionProps = {
   runningTrendTargets: RunningTrendTarget[]
   selectedRunningTrendPoint: SelectedRunningTrendPoint | null
   runningTrendMetric: RunningTrendMetric
+  runningTrendExerciseLabel: string
+  runningTrendExerciseOptions: ExerciseType[]
+  selectedRunningTrendExerciseKey: string
   runningTrendAggregation: ChartAggregation
   chartAggregations: Array<{ label: string; value: ChartAggregation }>
   includeEmptyRunningPeriods: boolean
@@ -27,6 +31,7 @@ type RunningTrendSectionProps = {
   hasRunningTrendMetricData: boolean
   focusSiblingControl: FocusSiblingControl
   setSelectedRunningTrendDate: (date: string | null) => void
+  setSelectedRunningTrendExerciseKey: (exerciseKey: string) => void
   setRunningTrendMetric: (metric: RunningTrendMetric) => void
   setRunningTrendAggregation: (aggregation: ChartAggregation) => void
   setIncludeEmptyRunningPeriods: (includeEmptyPeriods: boolean) => void
@@ -38,6 +43,9 @@ export function RunningTrendSection({
   runningTrendTargets,
   selectedRunningTrendPoint,
   runningTrendMetric,
+  runningTrendExerciseLabel,
+  runningTrendExerciseOptions,
+  selectedRunningTrendExerciseKey,
   runningTrendAggregation,
   chartAggregations,
   includeEmptyRunningPeriods,
@@ -46,6 +54,7 @@ export function RunningTrendSection({
   hasRunningTrendMetricData,
   focusSiblingControl,
   setSelectedRunningTrendDate,
+  setSelectedRunningTrendExerciseKey,
   setRunningTrendMetric,
   setRunningTrendAggregation,
   setIncludeEmptyRunningPeriods,
@@ -55,16 +64,19 @@ export function RunningTrendSection({
     <>
       <div className="section-title-row">
         <h2 className="section-title" id="running-trend-title">
-          Running Trend
+          {runningTrendExerciseLabel} Trend
         </h2>
         <RunningTrendControls
           runningTrendMetric={runningTrendMetric}
+          runningTrendExerciseOptions={runningTrendExerciseOptions}
+          selectedRunningTrendExerciseKey={selectedRunningTrendExerciseKey}
           runningTrendAggregation={runningTrendAggregation}
           chartAggregations={chartAggregations}
           includeEmptyRunningPeriods={includeEmptyRunningPeriods}
           showRunningMovingAverage={showRunningMovingAverage}
           focusSiblingControl={focusSiblingControl}
           setSelectedRunningTrendDate={setSelectedRunningTrendDate}
+          setSelectedRunningTrendExerciseKey={setSelectedRunningTrendExerciseKey}
           setRunningTrendMetric={setRunningTrendMetric}
           setRunningTrendAggregation={setRunningTrendAggregation}
           setIncludeEmptyRunningPeriods={setIncludeEmptyRunningPeriods}
@@ -88,12 +100,14 @@ export function RunningTrendSection({
           {!hasRunningTrendMetricData && (
             <ChartEmptyState
               title={
-                hasRunningTrendData ? 'No pace data yet' : 'No running data yet'
+                hasRunningTrendData
+                  ? 'No pace data yet'
+                  : `No ${runningTrendExerciseLabel.toLowerCase()} data yet`
               }
             >
               {hasRunningTrendData
-                ? 'Add running time to saved runs. Average pace will appear here.'
-                : 'Add running distance and time above. Saved running trends will appear here.'}
+                ? `Add time to saved ${runningTrendExerciseLabel.toLowerCase()} entries. Average pace will appear here.`
+                : `Add ${runningTrendExerciseLabel.toLowerCase()} distance and time above. Saved trends will appear here.`}
             </ChartEmptyState>
           )}
 

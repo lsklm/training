@@ -3,6 +3,7 @@ import { normalizeExerciseValue, parseExerciseInput } from './exerciseParsing.js
 import { parseRunningInput } from './runningParsing.js'
 import {
   exerciseTypes,
+  runningExerciseKey,
   type ExerciseKind,
   type ExerciseType,
   type TrainingEntry,
@@ -315,7 +316,10 @@ export const parseCsvEntries = (
         )
       }
 
-      importedEntry.running = running
+      importedEntry.exercises = {
+        ...(importedEntry.exercises ?? {}),
+        [runningExerciseKey]: running,
+      }
     }
 
     const exercises = Object.fromEntries(
@@ -348,7 +352,10 @@ export const parseCsvEntries = (
     )
 
     if (Object.keys(exercises).length > 0) {
-      importedEntry.exercises = exercises
+      importedEntry.exercises = {
+        ...(importedEntry.exercises ?? {}),
+        ...exercises,
+      }
     }
 
     const notes = notesIndex !== undefined ? (row[notesIndex] ?? '').trim() : ''
@@ -356,7 +363,7 @@ export const parseCsvEntries = (
       importedEntry.notes = notes
     }
 
-    if (!importedEntry.running && !importedEntry.exercises && !importedEntry.notes) {
+    if (!importedEntry.exercises && !importedEntry.notes) {
       return []
     }
 

@@ -2,7 +2,7 @@ import type {
   FormEvent,
   MutableRefObject,
 } from 'react'
-import { exerciseTypes, getNonRunningExerciseTypes } from '../trainingData.js'
+import { exerciseTypes } from '../trainingData.js'
 import type { TrainingEntry } from '../trainingData.js'
 import type { TrainingForm } from '../appTypes.js'
 
@@ -12,7 +12,7 @@ const getExercisePlaceholder = (kind: string) => {
   }
 
   if (kind === 'distanceTime') {
-    return '4.2,20:10'
+    return '4.2,20:10 or 3.2,15:00;2.1,10:30'
   }
 
   return 'total or 5,6,7,8'
@@ -72,33 +72,7 @@ export function EditEntryModal({
             />
           </label>
 
-          <label>
-            <span>Run km</span>
-            <input
-              type="text"
-              inputMode="decimal"
-              placeholder="km or 3.2,2.1"
-              value={editForm.runningDistance}
-              onChange={(event) =>
-                updateEditForm('runningDistance', event.target.value)
-              }
-            />
-          </label>
-
-          <label>
-            <span>Run time</span>
-            <input
-              type="text"
-              inputMode="numeric"
-              placeholder="15:00 or 15:00,10:30"
-              value={editForm.runningTime}
-              onChange={(event) =>
-                updateEditForm('runningTime', event.target.value)
-              }
-            />
-          </label>
-
-          {getNonRunningExerciseTypes(exerciseTypes).map((exercise) => (
+          {exerciseTypes.map((exercise) => (
             <label key={exercise.key}>
               <span>{exercise.label}</span>
               <input

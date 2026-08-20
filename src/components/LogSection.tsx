@@ -4,17 +4,21 @@ import type {
 } from 'react'
 import {
   exerciseTypes,
+  getDistanceTimeActivityValue,
   getExerciseSets,
   getNonRunningExerciseTypes,
+  isRunningExercise,
 } from '../trainingData.js'
 import type { TrainingEntry } from '../trainingData.js'
 import type { GoalSettings } from '../appTypes.js'
 import {
   formatDate,
+  formatDistanceTimeDetails,
+  formatDistanceTimeDistance,
+  formatDistanceTimePace,
+  formatDistanceTimeTime,
   formatExerciseDetails,
   formatExerciseDisplayValue,
-  formatPace,
-  formatRunningDetails,
 } from '../formatters.js'
 import { isExerciseGoal, isGoalPace } from '../goals.js'
 
@@ -56,6 +60,12 @@ export function LogSection({
   startDelete,
 }: LogSectionProps) {
   const hasLogDateRange = Boolean(logStartDate || logEndDate)
+  const distanceTimeExercises = exerciseTypes.filter(
+    (exercise) => exercise.kind === 'distanceTime',
+  )
+  const countExercises = getNonRunningExerciseTypes(exerciseTypes).filter(
+    (exercise) => exercise.kind !== 'distanceTime',
+  )
 
   return (
     <>
@@ -129,10 +139,18 @@ export function LogSection({
               <thead>
                 <tr>
                   <th scope="col">Date</th>
-                  <th className="numeric" scope="col">Distance</th>
-                  <th className="numeric" scope="col">Run time</th>
-                  <th className="numeric" scope="col">Pace</th>
-                  {getNonRunningExerciseTypes(exerciseTypes).map((exercise) => (
+                  {distanceTimeExercises.flatMap((exercise) => [
+                    <th className="numeric" key={`${exercise.key}-distance`} scope="col">
+                      {exercise.label} distance
+                    </th>,
+                    <th className="numeric" key={`${exercise.key}-time`} scope="col">
+                      {exercise.label} time
+                    </th>,
+                    <th className="numeric" key={`${exercise.key}-pace`} scope="col">
+                      {exercise.label} pace
+                    </th>,
+                  ])}
+                  {countExercises.map((exercise) => (
                     <th className="numeric" key={exercise.key} scope="col">
                       {exercise.label}
                     </th>
@@ -143,12 +161,6 @@ export function LogSection({
               </thead>
               <tbody>
                 {entries.map((entry) => {
-                  const isRunningGoalHit = isGoalPace(
-                    entry.running,
-                    goalSettings,
-                  )
-                  const runningDetails = formatRunningDetails(entry.running)
-
                   return (
                     <tr
                       className={
@@ -162,43 +174,53 @@ export function LogSection({
                       <td>
                         <time dateTime={entry.date}>{formatDate(entry.date)}</time>
                       </td>
-                      <td
-                        className={`numeric${runningDetails ? ' has-multiple-sets' : ''}${isRunningGoalHit ? ' goal-hit' : ''}`}
-                      >
-                        {entry.running ? (
-                          <span
-                            className="exercise-total-wrap"
-                            tabIndex={runningDetails ? 0 : undefined}
-                          >
-                            <span className="exercise-total">
-                              {`${entry.running.distanceKm.toLocaleString()} km`}
-                            </span>
-                            {runningDetails && (
-                              <span className="set-tooltip" role="tooltip">
-                                {runningDetails}
-                              </span>
-                            )}
-                          </span>
-                        ) : (
-                          ''
-                        )}
-                      </td>
-                      <td
-                        className={`numeric${isRunningGoalHit ? ' goal-hit' : ''}`}
-                      >
-                        {entry.running?.time ?? ''}
-                      </td>
-                      <td
-                        className={`numeric${isRunningGoalHit ? ' goal-hit' : ''}`}
-                      >
-                        {entry.running?.time
-                          ? formatPace(
-                              entry.running.distanceKm,
-                              entry.running.time,
+                      {distanceTimeExercises.map((exercise) => {
+                        const details = formatDistanceTimeDetails(entry, exercise)
+                        const isGoalHit = isRunningExercise(exercise)
+                          ? isGoalPace(
+                              getDistanceTimeActivityValue(entry, exercise),
+                              goalSettings,
                             )
-                          : ''}
-                      </td>
-                      {getNonRunningExerciseTypes(exerciseTypes).map((exercise) => {
+                          : isExerciseGoal(entry, exercise, goalSettings)
+
+                        return [
+                          <td
+                            className={`numeric${details ? ' has-multiple-sets' : ''}${isGoalHit ? ' goal-hit' : ''}`}
+                            key={`${exercise.key}-distance`}
+                          >
+                            {formatDistanceTimeDistance(entry, exercise) ? (
+                              <span
+                                className="exercise-total-wrap"
+                                tabIndex={details ? 0 : undefined}
+                              >
+                                <span className="exercise-total">
+                                  {formatDistanceTimeDistance(entry, exercise)}
+                                </span>
+                                {details && (
+                                  <span className="set-tooltip" role="tooltip">
+                                    {details}
+                                  </span>
+                                )}
+                              </span>
+                            ) : (
+                              ''
+                            )}
+                          </td>,
+                          <td
+                            className={`numeric${isGoalHit ? ' goal-hit' : ''}`}
+                            key={`${exercise.key}-time`}
+                          >
+                            {formatDistanceTimeTime(entry, exercise)}
+                          </td>,
+                          <td
+                            className={`numeric${isGoalHit ? ' goal-hit' : ''}`}
+                            key={`${exercise.key}-pace`}
+                          >
+                            {formatDistanceTimePace(entry, exercise)}
+                          </td>,
+                        ]
+                      })}
+                      {countExercises.map((exercise) => {
                         const exerciseSets = getExerciseSets(entry, exercise.key)
                         const exerciseSetsTooltip =
                           formatExerciseDetails(entry, exercise, exerciseSets)

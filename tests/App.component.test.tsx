@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import App from '../src/App.js'
+import { formatBackupDate } from '../src/formatters.js'
 import { createTrainingLogFile } from '../src/trainingData.js'
 import type { TrainingEntry } from '../src/trainingData.js'
 
@@ -64,11 +65,12 @@ test.afterEach(() => {
 test('component flow adds, edits, deletes, and restores an entry', async () => {
   const user = userEvent.setup()
   const { putRequests } = await renderApp()
+  const entryForm = document.querySelector('.training-form')
+  assert.ok(entryForm instanceof HTMLElement)
 
   await user.clear(screen.getByLabelText(/^Date$/i))
   await user.type(screen.getByLabelText(/^Date$/i), '2026-08-12')
-  await user.type(screen.getByLabelText(/Run distance/i), '2.8')
-  await user.type(screen.getByLabelText(/^Run time$/i), '15:00')
+  await user.type(within(entryForm).getByLabelText(/Running/i), '2.8,15:00')
   await user.type(screen.getByLabelText(/Push-ups/i), '5,6,7,8')
   await user.type(screen.getByLabelText(/^Notes$/i), 'Morning')
   await user.click(screen.getByRole('button', { name: /Add entry/i }))
@@ -81,6 +83,10 @@ test('component flow adds, edits, deletes, and restores an entry', async () => {
   assert.match(getEntryRows()[0].textContent ?? '', /26/)
   assert.equal(putRequests.length, 1)
   assert.deepEqual(
+    (putRequests[0].body as TrainingEntry[])[0].exercises?.running,
+    { distanceKm: 2.8, time: '15:00' },
+  )
+  assert.deepEqual(
     (putRequests[0].body as TrainingEntry[])[0].exercises?.pushUps,
     { total: 26, sets: [5, 6, 7, 8] },
   )
@@ -88,8 +94,8 @@ test('component flow adds, edits, deletes, and restores an entry', async () => {
   await user.click(screen.getByRole('button', { name: /Edit entry/i }))
   const editDialog = await screen.findByRole('dialog', { name: /Edit Entry/i })
 
-  await user.clear(within(editDialog).getByLabelText(/Run km/i))
-  await user.type(within(editDialog).getByLabelText(/Run km/i), '3.1')
+  await user.clear(within(editDialog).getByLabelText(/Running/i))
+  await user.type(within(editDialog).getByLabelText(/Running/i), '3.1,15:00')
   await user.clear(within(editDialog).getByLabelText(/Push-ups/i))
   await user.type(within(editDialog).getByLabelText(/Push-ups/i), '45')
   await user.click(within(editDialog).getByRole('button', { name: /Save/i }))
@@ -99,9 +105,9 @@ test('component flow adds, edits, deletes, and restores an entry', async () => {
     assert.match(getEntryRows()[0].textContent ?? '', /45/)
   })
 
-  await user.clear(screen.getByLabelText(/^Date$/i))
-  await user.type(screen.getByLabelText(/^Date$/i), '2026-08-12')
-  await user.type(screen.getByLabelText(/Push-ups/i), '5')
+  await user.clear(within(entryForm).getByLabelText(/^Date$/i))
+  await user.type(within(entryForm).getByLabelText(/^Date$/i), '2026-08-12')
+  await user.type(within(entryForm).getByLabelText(/Push-ups/i), '5')
   await user.click(screen.getByRole('button', { name: /Add entry/i }))
 
   await waitFor(() => {
@@ -215,6 +221,46 @@ test('component flow previews CSV-shaped uploads without csv metadata', async ()
   assert.match(importDialog.textContent ?? '', /0:31:04/)
 })
 
+test('distance and time exercises can drive the trend chart', async () => {
+  window.localStorage.setItem(
+    'training-log:exercise-types',
+    JSON.stringify([
+      {
+        key: 'running',
+        label: 'Running',
+        kind: 'distanceTime',
+        showTrend: false,
+      },
+      {
+        key: 'cycling',
+        label: 'Cycling',
+        kind: 'distanceTime',
+        showTrend: true,
+      },
+    ]),
+  )
+
+  await renderApp([
+    {
+      id: 'ride',
+      date: '2026-08-13',
+      exercises: {
+        cycling: { distanceKm: 10, time: '30:00' },
+      },
+    },
+  ])
+
+  assert.ok(screen.getByRole('heading', { name: /Cycling Trend/i }))
+  assert.equal(screen.queryByRole('heading', { name: /Running Trend/i }), null)
+  assert.match(getEntryRows()[0].textContent ?? '', /10 km/)
+  assert.match(getEntryRows()[0].textContent ?? '', /30:00/)
+  assert.match(getEntryRows()[0].textContent ?? '', /3:00 \/km/)
+  assert.match(
+    document.querySelector('.totals-panel')?.textContent ?? '',
+    /Cycling pace/,
+  )
+})
+
 test('component flow exports the current log as a versioned JSON backup', async () => {
   const user = userEvent.setup()
   const initialEntries: TrainingEntry[] = [
@@ -244,12 +290,18 @@ test('component flow exports the current log as a versioned JSON backup', async 
     await renderApp(initialEntries)
     await user.click(screen.getByRole('button', { name: /Export JSON/i }))
 
-    assert.equal(exportState.fileName, 'training-log-backup-20260814.json')
+    assert.equal(exportState.fileName, `training-log-backup-${formatBackupDate()}.json`)
     const backupBlob = exportState.blob
     assert.ok(backupBlob)
     assert.deepEqual(JSON.parse(await backupBlob.text()) as unknown, {
       schemaVersion: 3,
-      entries: initialEntries,
+      entries: [
+        {
+          id: 'entry-1',
+          date: '2026-08-12',
+          exercises: { running: { distanceKm: 2.8, time: '15:00' } },
+        },
+      ],
     })
   } finally {
     URL.createObjectURL = originalCreateObjectUrl
@@ -288,6 +340,80 @@ test('personal bests default to best set and can switch to best total', async ()
   await user.click(screen.getByRole('button', { name: /^Total$/i }))
 
   assert.match(pushUpsCard.textContent ?? '', /26/)
+})
+
+test('settings can save user preference defaults', async () => {
+  const user = userEvent.setup()
+  const initialEntries: TrainingEntry[] = [
+    {
+      id: 'set-best',
+      date: '2026-08-12',
+      exercises: { pushUps: { total: 20, sets: [20] } },
+    },
+    {
+      id: 'total-best',
+      date: '2026-08-13',
+      exercises: {
+        pushUps: { total: 26, sets: [5, 6, 7, 8] },
+        pullUps: { total: 10, sets: [10] },
+      },
+    },
+  ]
+
+  await renderApp(initialEntries)
+
+  await user.click(screen.getByRole('button', { name: /Open settings/i }))
+  const settingsDialog = await screen.findByRole('dialog', { name: /Settings/i })
+
+  await user.selectOptions(within(settingsDialog).getByLabelText(/Theme/i), 'dark')
+  await user.selectOptions(
+    within(settingsDialog).getByLabelText(/Personal best/i),
+    'total',
+  )
+  await user.selectOptions(
+    within(settingsDialog).getByLabelText(/Chart range/i),
+    '7',
+  )
+  await user.selectOptions(
+    within(settingsDialog).getByLabelText(/Chart grouping/i),
+    'week',
+  )
+  await user.selectOptions(
+    within(settingsDialog).getByLabelText(/Log rows/i),
+    'goals',
+  )
+  await user.type(
+    within(settingsDialog).getByLabelText(/Log from/i),
+    '2026-08-13',
+  )
+  await user.type(
+    within(settingsDialog).getByLabelText(/Log to/i),
+    '2026-08-13',
+  )
+  await user.click(within(settingsDialog).getByRole('button', { name: /Save/i }))
+
+  await waitFor(() => {
+    assert.equal(document.documentElement.dataset.theme, 'dark')
+    assert.equal(getEntryRows().length, 1)
+  })
+
+  assert.ok(screen.getByRole('heading', { name: /Last 7 Days/i }))
+  assert.match(
+    document.querySelector('.personal-bests-panel')?.textContent ?? '',
+    /26/,
+  )
+  assert.deepEqual(
+    JSON.parse(window.localStorage.getItem('training-log:user-preferences') ?? ''),
+    {
+      theme: 'dark',
+      personalBestMode: 'total',
+      chartRange: 7,
+      chartAggregation: 'week',
+      showOnlyGoalRows: true,
+      logStartDate: '2026-08-13',
+      logEndDate: '2026-08-13',
+    },
+  )
 })
 
 test('table highlights values that meet configured goals', async () => {
@@ -397,25 +523,25 @@ test('admin can add, edit, and remove exercise fields', async () => {
   const user = userEvent.setup()
   await renderApp()
 
-  await user.click(screen.getByRole('button', { name: /Open admin settings/i }))
-  const adminDialog = await screen.findByRole('dialog', { name: /Admin/i })
+  await user.click(screen.getByRole('button', { name: /Open settings/i }))
+  const adminDialog = await screen.findByRole('dialog', { name: /Settings/i })
 
+  await user.click(within(adminDialog).getByRole('tab', { name: /Exercises/i }))
   assert.ok(within(adminDialog).getByDisplayValue('Running'))
   assert.match(adminDialog.textContent ?? '', /Distance \+ time/)
   await user.type(within(adminDialog).getByLabelText(/New exercise/i), 'Squats')
   await user.click(within(adminDialog).getByRole('button', { name: /^Add$/i }))
 
-  const labelInputs = within(adminDialog)
-    .getAllByLabelText<HTMLInputElement>(/^Label$/i)
-    .filter((input) => !input.disabled)
-  await user.clear(labelInputs[0])
-  await user.type(labelInputs[0], 'Press-ups')
-  const removeButtons = within(adminDialog)
-    .getAllByRole<HTMLButtonElement>('button', { name: /Remove/i })
-    .filter((button) => !button.disabled)
-  await user.click(
-    removeButtons[1],
+  const labelInputs = within(adminDialog).getAllByLabelText<HTMLInputElement>(
+    /^Label$/i,
   )
+  const pushUpsLabel = labelInputs.find((input) => input.value === 'Push-ups')
+  assert.ok(pushUpsLabel)
+  await user.clear(pushUpsLabel)
+  await user.type(pushUpsLabel, 'Press-ups')
+  const removeButtons = within(adminDialog)
+    .getAllByRole<HTMLButtonElement>('button', { name: /Remove Crunches/i })
+  await user.click(removeButtons[0])
   await user.click(within(adminDialog).getByRole('button', { name: /Save/i }))
 
   await screen.findByLabelText(/Press-ups/i)
@@ -429,6 +555,22 @@ test('admin can add, edit, and remove exercise fields', async () => {
     window.localStorage.getItem('training-log:exercise-types') ?? '',
     /Squats/,
   )
+})
+
+test('admin displays existing exercise type as read-only text', async () => {
+  const user = userEvent.setup()
+  await renderApp()
+
+  await user.click(screen.getByRole('button', { name: /Open settings/i }))
+  const adminDialog = await screen.findByRole('dialog', { name: /Settings/i })
+
+  await user.click(within(adminDialog).getByRole('tab', { name: /Exercises/i }))
+  const runningLabel = within(adminDialog).getByDisplayValue('Running')
+  const runningRow = runningLabel.closest('.admin-exercise-row')
+
+  assert.ok(runningRow instanceof HTMLElement)
+  assert.match(runningRow.textContent ?? '', /Distance \+ time/)
+  assert.equal(within(runningRow).queryByRole('combobox'), null)
 })
 
 test('admin can update exercise goal targets', async () => {
@@ -446,9 +588,10 @@ test('admin can update exercise goal targets', async () => {
   await user.click(screen.getByRole('button', { name: /^Goals$/i }))
   await screen.findByText(/No entries match these log filters/i)
 
-  await user.click(screen.getByRole('button', { name: /Open admin settings/i }))
-  const adminDialog = await screen.findByRole('dialog', { name: /Admin/i })
+  await user.click(screen.getByRole('button', { name: /Open settings/i }))
+  const adminDialog = await screen.findByRole('dialog', { name: /Settings/i })
 
+  await user.click(within(adminDialog).getByRole('tab', { name: /Goals/i }))
   const pullUpsGoalInput = within(adminDialog).getByLabelText(/Pull-ups goal/i)
   await user.clear(pullUpsGoalInput)
   await user.type(pullUpsGoalInput, '8')
@@ -491,8 +634,10 @@ test('weighted exercise goals use best set weight', async () => {
   await user.click(screen.getByRole('button', { name: /^Goals$/i }))
   await screen.findByText(/No entries match these log filters/i)
 
-  await user.click(screen.getByRole('button', { name: /Open admin settings/i }))
-  const adminDialog = await screen.findByRole('dialog', { name: /Admin/i })
+  await user.click(screen.getByRole('button', { name: /Open settings/i }))
+  const adminDialog = await screen.findByRole('dialog', { name: /Settings/i })
+
+  await user.click(within(adminDialog).getByRole('tab', { name: /Goals/i }))
   const benchGoalInput = within(adminDialog).getByLabelText(/Bench Press goal/i)
 
   await user.clear(benchGoalInput)

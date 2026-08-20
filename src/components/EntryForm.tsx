@@ -1,5 +1,5 @@
 import type { FormEvent } from 'react'
-import { exerciseTypes, getNonRunningExerciseTypes } from '../trainingData.js'
+import { exerciseTypes } from '../trainingData.js'
 import type { TrainingForm } from '../appTypes.js'
 
 const getExercisePlaceholder = (kind: string) => {
@@ -8,7 +8,7 @@ const getExercisePlaceholder = (kind: string) => {
   }
 
   if (kind === 'distanceTime') {
-    return '4.2,20:10'
+    return '4.2,20:10 or 3.2,15:00;2.1,10:30'
   }
 
   return 'total or 5,6,7,8'
@@ -49,33 +49,7 @@ export function EntryForm({
               />
             </label>
 
-            <label>
-              <span>Run distance</span>
-              <input
-                type="text"
-                inputMode="decimal"
-                placeholder="km or 3.2,2.1"
-                value={form.runningDistance}
-                onChange={(event) =>
-                  updateForm('runningDistance', event.target.value)
-                }
-              />
-            </label>
-
-            <label>
-              <span>Run time</span>
-              <input
-                type="text"
-                inputMode="numeric"
-                placeholder="15:00 or 15:00,10:30"
-                value={form.runningTime}
-                onChange={(event) =>
-                  updateForm('runningTime', event.target.value)
-                }
-              />
-            </label>
-
-            {getNonRunningExerciseTypes(exerciseTypes).map((exercise) => (
+            {exerciseTypes.map((exercise) => (
               <label key={exercise.key}>
                 <span>{exercise.label}</span>
                 <input

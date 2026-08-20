@@ -42,8 +42,8 @@ test('validates and normalizes imported JSON entries', () => {
     {
       id: 'entry-1',
       date: '2026-08-12',
-      running: { distanceKm: 2.8, time: '15:00' },
       exercises: {
+        running: { distanceKm: 2.8, time: '15:00' },
         pushUps: { total: 70 },
         pullUps: { total: 18, sets: [5, 6, 7] },
       },
@@ -77,6 +77,20 @@ test('parses multiple running sets from form input', () => {
   assert.equal(
     parseRunningInput('3.79,2.1', '0:31:04'),
     'Running distance and time need the same number of sets.',
+  )
+})
+
+test('parses multiple distance and time exercise sets', () => {
+  assert.deepEqual(
+    parseExerciseInput('3.79,0:31:04;2.1,0:12:00', 'distanceTime'),
+    {
+      distanceKm: 5.89,
+      time: '43:04',
+      sets: [
+        { distanceKm: 3.79, time: '0:31:04' },
+        { distanceKm: 2.1, time: '0:12:00' },
+      ],
+    },
   )
 })
 
@@ -175,8 +189,16 @@ test('validates versioned training log files and legacy entry arrays', () => {
     },
   ]
 
-  assert.deepEqual(validateTrainingLogFile(createTrainingLogFile(entries)), entries)
-  assert.deepEqual(validateTrainingLogFile(entries), entries)
+  const migratedEntries = [
+    {
+      id: 'entry-1',
+      date: '2026-08-12',
+      exercises: { running: { distanceKm: 2.8, time: '15:00' } },
+    },
+  ]
+
+  assert.deepEqual(validateTrainingLogFile(createTrainingLogFile(entries)), migratedEntries)
+  assert.deepEqual(validateTrainingLogFile(entries), migratedEntries)
   assert.equal(
     validateTrainingLogFile({ schemaVersion: 999, entries }),
     'Unsupported training log schema version. Expected 3.',
@@ -235,8 +257,8 @@ test('parses CSV entries with dotted dates, comma decimals, notes, and counts', 
     [
       {
         date: '2025-01-02',
-        running: { distanceKm: 4.2, time: '0:20:10' },
         exercises: {
+          running: { distanceKm: 4.2, time: '0:20:10' },
           pushUps: { total: 30 },
           crunches: { total: 40 },
           pullUps: { total: 5 },
@@ -249,7 +271,7 @@ test('parses CSV entries with dotted dates, comma decimals, notes, and counts', 
       },
       {
         date: '2025-01-04',
-        running: { distanceKm: 5 },
+        exercises: { running: { distanceKm: 5 } },
       },
     ],
   )
@@ -263,7 +285,7 @@ test('parses running CSV with blank date header', () => {
   assert.deepEqual(entries.map(comparableEntry), [
     {
       date: '2023-01-14',
-      running: { distanceKm: 3.79, time: '0:31:04' },
+      exercises: { running: { distanceKm: 3.79, time: '0:31:04' } },
     },
   ])
 })
@@ -276,13 +298,15 @@ test('parses running CSV with multiple sets', () => {
   assert.deepEqual(entries.map(comparableEntry), [
     {
       date: '2023-01-14',
-      running: {
-        distanceKm: 5.89,
-        time: '43:04',
-        sets: [
-          { distanceKm: 3.79, time: '0:31:04' },
-          { distanceKm: 2.1, time: '0:12:00' },
-        ],
+      exercises: {
+        running: {
+          distanceKm: 5.89,
+          time: '43:04',
+          sets: [
+            { distanceKm: 3.79, time: '0:31:04' },
+            { distanceKm: 2.1, time: '0:12:00' },
+          ],
+        },
       },
     },
   ])
@@ -499,12 +523,15 @@ test('summarizes entries by date without losing partial running data or notes', 
     {
       id: 'run-1',
       date: '2026-08-12',
-      running: {
-        distanceKm: 4.05,
-        time: '15:00',
-        sets: [{ distanceKm: 2.8, time: '15:00' }, { distanceKm: 1.25 }],
+      exercises: {
+        running: {
+          distanceKm: 4.05,
+          time: '15:00',
+          sets: [{ distanceKm: 2.8, time: '15:00' }, { distanceKm: 1.25 }],
+        },
+        pushUps: { total: 70, sets: [40, 30] },
+        pullUps: { total: 5 },
       },
-      exercises: { pushUps: { total: 70, sets: [40, 30] }, pullUps: { total: 5 } },
       notes: 'Morning\nEvening',
     },
     {
@@ -542,8 +569,10 @@ test('detects duplicate import entries before merging', () => {
     [
       {
         date: '2026-08-12',
-        running: { distanceKm: 2.8, time: '15:00' },
-        exercises: { pushUps: { total: 70 } },
+        exercises: {
+          running: { distanceKm: 2.8, time: '15:00' },
+          pushUps: { total: 70 },
+        },
         notes: 'Morning',
       },
     ],

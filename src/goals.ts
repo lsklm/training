@@ -1,13 +1,17 @@
 import {
   calculatePaceSeconds,
   exerciseTypes,
-  getDistanceTimeExerciseValue,
+  getDistanceTimeActivityValue,
   getExerciseSets,
-  getNonRunningExerciseTypes,
   getWeightedExerciseSets,
   parseDurationSeconds,
+  runningExerciseKey,
 } from './trainingData.js'
-import type { ExerciseType, TrainingEntry } from './trainingData.js'
+import type {
+  DistanceTimeExerciseValue,
+  ExerciseType,
+  TrainingEntry,
+} from './trainingData.js'
 import type { GoalSettings } from './appTypes.js'
 
 export const defaultTrainingGoals: GoalSettings = {
@@ -42,7 +46,7 @@ const getTrainingGoalPaceSeconds = (sourceGoals: GoalSettings) => {
 }
 
 export const isGoalPace = (
-  running: TrainingEntry['running'],
+  running: DistanceTimeExerciseValue | undefined,
   sourceGoals: GoalSettings = trainingGoals,
 ) => {
   const trainingGoalPaceSeconds = getTrainingGoalPaceSeconds(sourceGoals)
@@ -84,7 +88,7 @@ export const isExerciseGoal = (
           0,
         )
       : typeof exercise !== 'string' && exercise.kind === 'distanceTime'
-        ? (getDistanceTimeExerciseValue(entry, exercise.key)?.distanceKm ?? 0)
+        ? (getDistanceTimeActivityValue(entry, exercise)?.distanceKm ?? 0)
         : Math.max(...(getExerciseSets(entry, exerciseKey) ?? []), 0)
 
   return exerciseGoal !== undefined && bestExerciseSet >= exerciseGoal
@@ -94,8 +98,17 @@ export const hasEntryGoalHit = (
   entry: TrainingEntry,
   sourceExerciseTypes: ExerciseType[] = exerciseTypes,
   sourceGoals: GoalSettings = trainingGoals,
-) =>
-  isGoalPace(entry.running, sourceGoals) ||
-  getNonRunningExerciseTypes(sourceExerciseTypes).some((exercise) =>
-    isExerciseGoal(entry, exercise, sourceGoals),
+) => {
+  const runningExercise = sourceExerciseTypes.find(
+    (exercise) =>
+      exercise.key === runningExerciseKey && exercise.kind === 'distanceTime',
   )
+
+  return (
+    (runningExercise &&
+      isGoalPace(getDistanceTimeActivityValue(entry, runningExercise), sourceGoals)) ||
+    sourceExerciseTypes.some((exercise) =>
+      isExerciseGoal(entry, exercise, sourceGoals),
+    )
+  )
+}

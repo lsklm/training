@@ -20,9 +20,6 @@ const getDuplicateKey = (entry: TrainingEntry) => {
 
   return [
     normalizedEntry.date,
-    normalizedEntry.running?.distanceKm ?? '',
-    normalizedEntry.running?.time ?? '',
-    JSON.stringify(normalizedEntry.running?.sets ?? []),
     exerciseKey,
     normalizedEntry.notes ?? '',
   ].join('|')
