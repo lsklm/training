@@ -117,14 +117,10 @@ button:focus-visible {
   box-shadow: none;
 }
 
-.log-date-filter {
-  gap: 8px;
-}
-
 .log-controls {
   align-items: center;
   flex-wrap: nowrap;
-  gap: 28px;
+  gap: 12px;
   overflow-x: auto;
 }
 
@@ -141,25 +137,31 @@ button:focus-visible {
   font-weight: 750;
 }
 
-.log-date-filter label {
+.log-filter-field {
   display: inline-flex;
   align-items: center;
   gap: 7px;
+  flex: 0 0 auto;
   min-width: 0;
 }
 
-.log-date-filter label span {
+.log-filter-field span {
   color: var(--muted);
   font-size: 11px;
   font-weight: 750;
 }
 
-.log-date-filter input {
+.log-filter-field input,
+.log-filter-field select {
   width: 148px;
   min-height: 32px;
   border-radius: 999px;
   padding: 4px 10px;
   font-size: 12px;
+}
+
+.log-filter-field input[type='search'] {
+  width: 170px;
 }
 
 .clear-filter-button {

@@ -72,7 +72,7 @@ test('component flow adds, edits, deletes, and restores an entry', async () => {
   await user.type(screen.getByLabelText(/^Date$/i), '2026-08-12')
   await user.type(within(entryForm).getByLabelText(/Running/i), '2.8,15:00')
   await user.type(screen.getByLabelText(/Push-ups/i), '5,6,7,8')
-  await user.type(screen.getByLabelText(/^Notes$/i), 'Morning')
+  await user.type(within(entryForm).getByLabelText(/^Notes$/i), 'Morning')
   await user.click(screen.getByRole('button', { name: /Add entry/i }))
 
   await waitFor(() => {
@@ -513,6 +513,54 @@ test('log can filter entries by date range', async () => {
   assert.match(getEntryRows()[0].textContent ?? '', /12 Aug 2026/)
 
   await user.click(screen.getByRole('button', { name: /Clear/i }))
+
+  await waitFor(() => {
+    assert.equal(getEntryRows().length, 3)
+  })
+})
+
+test('log can search notes and filter by exercise type', async () => {
+  const user = userEvent.setup()
+  await renderApp([
+    {
+      id: 'run',
+      date: '2026-08-13',
+      running: { distanceKm: 3, time: '15:00' },
+      notes: 'Hill intervals',
+    },
+    {
+      id: 'push',
+      date: '2026-08-12',
+      exercises: { pushUps: { total: 20, sets: [20] } },
+      notes: 'Upper body',
+    },
+    {
+      id: 'pull',
+      date: '2026-08-11',
+      exercises: { pullUps: { total: 6, sets: [6] } },
+      notes: 'Grip work',
+    },
+  ])
+
+  await user.type(screen.getByLabelText(/Search notes/i), 'hill')
+
+  await waitFor(() => {
+    assert.equal(getEntryRows().length, 1)
+  })
+  assert.match(getEntryRows()[0].textContent ?? '', /Hill intervals/)
+
+  await user.clear(screen.getByLabelText(/Search notes/i))
+  await user.selectOptions(screen.getByLabelText(/Exercise filter/i), 'pushUps')
+
+  await waitFor(() => {
+    assert.equal(getEntryRows().length, 1)
+  })
+  assert.match(getEntryRows()[0].textContent ?? '', /Upper body/)
+
+  await user.type(screen.getByLabelText(/Search notes/i), 'missing')
+  await screen.findByText(/No entries match these log filters/i)
+
+  await user.click(screen.getByRole('button', { name: /Clear filters/i }))
 
   await waitFor(() => {
     assert.equal(getEntryRows().length, 3)

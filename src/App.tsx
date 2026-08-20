@@ -566,6 +566,8 @@ function App() {
   )
   const [logStartDate, setLogStartDate] = useState(userPreferences.logStartDate)
   const [logEndDate, setLogEndDate] = useState(userPreferences.logEndDate)
+  const [logNoteSearch, setLogNoteSearch] = useState('')
+  const [logExerciseFilter, setLogExerciseFilter] = useState('')
   const [chartRange, setChartRange] = useState<ChartRange>(
     userPreferences.chartRange,
   )
@@ -705,22 +707,43 @@ function App() {
 
   const visibleLogEntries = useMemo(
     () => {
+      const normalizedNoteSearch = logNoteSearch.trim().toLowerCase()
+      const selectedFilterExercise = configuredExerciseTypes.find(
+        (exercise) => exercise.key === logExerciseFilter,
+      )
       const dateFilteredEntries = sortedEntries.filter(
         (entry) =>
           (!logStartDate || entry.date >= logStartDate) &&
           (!logEndDate || entry.date <= logEndDate),
       )
-
-      return showOnlyGoalRows
+      const rowFilteredEntries = showOnlyGoalRows
         ? dateFilteredEntries.filter((entry) =>
             hasEntryGoalHit(entry, configuredExerciseTypes, goalSettings),
           )
         : dateFilteredEntries
+      const noteFilteredEntries = normalizedNoteSearch
+        ? rowFilteredEntries.filter((entry) =>
+            (entry.notes ?? '').toLowerCase().includes(normalizedNoteSearch),
+          )
+        : rowFilteredEntries
+
+      if (!selectedFilterExercise) {
+        return noteFilteredEntries
+      }
+
+      return noteFilteredEntries.filter((entry) =>
+        selectedFilterExercise.kind === 'distanceTime'
+          ? getDistanceTimeActivityValue(entry, selectedFilterExercise) !==
+            undefined
+          : getExerciseValue(entry, selectedFilterExercise.key) > 0,
+      )
     },
     [
       configuredExerciseTypes,
       goalSettings,
       logEndDate,
+      logExerciseFilter,
+      logNoteSearch,
       logStartDate,
       showOnlyGoalRows,
       sortedEntries,
@@ -999,12 +1022,16 @@ function App() {
         goalSettings={goalSettings}
         logStartDate={logStartDate}
         logEndDate={logEndDate}
+        logNoteSearch={logNoteSearch}
+        logExerciseFilter={logExerciseFilter}
         highlightedLogDate={highlightedLogDate}
         logRowRefs={logRowRefs}
         focusSiblingControl={focusSiblingControl}
         setShowOnlyGoalRows={setShowOnlyGoalRows}
         setLogStartDate={setLogStartDate}
         setLogEndDate={setLogEndDate}
+        setLogNoteSearch={setLogNoteSearch}
+        setLogExerciseFilter={setLogExerciseFilter}
         startEdit={startEdit}
         startDelete={openDelete}
       />

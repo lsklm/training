@@ -2,7 +2,6 @@
 
 ## Product
 
-- Add search/filter support for notes and exercise types.
 - Add a small entry template or repeat-last-entry action for common workouts.
 - Add optional bodyweight or effort/RPE fields if progress tracking needs more context.
 

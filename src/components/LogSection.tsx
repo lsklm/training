@@ -29,6 +29,8 @@ type LogSectionProps = {
   goalSettings: GoalSettings
   logStartDate: string
   logEndDate: string
+  logNoteSearch: string
+  logExerciseFilter: string
   highlightedLogDate: string | null
   logRowRefs: MutableRefObject<Record<string, HTMLTableRowElement | null>>
   focusSiblingControl: (
@@ -39,6 +41,8 @@ type LogSectionProps = {
   setShowOnlyGoalRows: (showOnlyGoalRows: boolean) => void
   setLogStartDate: (date: string) => void
   setLogEndDate: (date: string) => void
+  setLogNoteSearch: (search: string) => void
+  setLogExerciseFilter: (exerciseKey: string) => void
   startEdit: (entry: TrainingEntry) => void
   startDelete: (id: string) => void
 }
@@ -50,19 +54,30 @@ export function LogSection({
   goalSettings,
   logStartDate,
   logEndDate,
+  logNoteSearch,
+  logExerciseFilter,
   highlightedLogDate,
   logRowRefs,
   focusSiblingControl,
   setShowOnlyGoalRows,
   setLogStartDate,
   setLogEndDate,
+  setLogNoteSearch,
+  setLogExerciseFilter,
   startEdit,
   startDelete,
 }: LogSectionProps) {
   const hasLogDateRange = Boolean(logStartDate || logEndDate)
+  const hasLogSearchFilters = Boolean(logNoteSearch.trim() || logExerciseFilter)
   const distanceTimeExercises = exerciseTypes.filter(
     (exercise) => exercise.kind === 'distanceTime',
   )
+  const filterExerciseOptions = [
+    ...distanceTimeExercises,
+    ...getNonRunningExerciseTypes(exerciseTypes).filter(
+      (exercise) => exercise.kind !== 'distanceTime',
+    ),
+  ]
   const countExercises = getNonRunningExerciseTypes(exerciseTypes).filter(
     (exercise) => exercise.kind !== 'distanceTime',
   )
@@ -94,41 +109,65 @@ export function LogSection({
               ))}
             </div>
           </div>
-          <div className="chart-control-group log-control-group log-date-filter">
-            <span className="log-control-heading">Dates</span>
-            <label>
-              <span>From</span>
-              <input
-                aria-label="Log start date"
-                type="date"
-                value={logStartDate}
-                max={logEndDate || undefined}
-                onChange={(event) => setLogStartDate(event.target.value)}
-              />
-            </label>
-            <label>
-              <span>To</span>
-              <input
-                aria-label="Log end date"
-                type="date"
-                value={logEndDate}
-                min={logStartDate || undefined}
-                onChange={(event) => setLogEndDate(event.target.value)}
-              />
-            </label>
-            {hasLogDateRange && (
-              <button
-                type="button"
-                className="clear-filter-button"
-                onClick={() => {
-                  setLogStartDate('')
-                  setLogEndDate('')
-                }}
-              >
-                Clear
-              </button>
-            )}
-          </div>
+          <label className="log-filter-field">
+            <span>Exercise</span>
+            <select
+              aria-label="Exercise filter"
+              value={logExerciseFilter}
+              onChange={(event) => setLogExerciseFilter(event.target.value)}
+            >
+              <option value="">All exercises</option>
+              {filterExerciseOptions.map((exercise) => (
+                <option value={exercise.key} key={exercise.key}>
+                  {exercise.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="log-filter-field">
+            <span>Notes</span>
+            <input
+              aria-label="Search notes"
+              type="search"
+              value={logNoteSearch}
+              onChange={(event) => setLogNoteSearch(event.target.value)}
+            />
+          </label>
+          <label className="log-filter-field">
+            <span>From</span>
+            <input
+              aria-label="Log start date"
+              type="date"
+              value={logStartDate}
+              max={logEndDate || undefined}
+              onChange={(event) => setLogStartDate(event.target.value)}
+            />
+          </label>
+          <label className="log-filter-field">
+            <span>To</span>
+            <input
+              aria-label="Log end date"
+              type="date"
+              value={logEndDate}
+              min={logStartDate || undefined}
+              onChange={(event) => setLogEndDate(event.target.value)}
+            />
+          </label>
+          {(showOnlyGoalRows || hasLogDateRange || hasLogSearchFilters) && (
+            <button
+              type="button"
+              className="clear-filter-button"
+              onClick={() => {
+                setShowOnlyGoalRows(false)
+                setLogExerciseFilter('')
+                setLogNoteSearch('')
+                setLogStartDate('')
+                setLogEndDate('')
+              }}
+            >
+              Clear filters
+            </button>
+          )}
         </div>
       </div>
 
@@ -307,7 +346,8 @@ export function LogSection({
           </div>
         ) : (
           <p className="empty-state">
-            {totalEntryCount > 0 && (showOnlyGoalRows || hasLogDateRange)
+            {totalEntryCount > 0 &&
+            (showOnlyGoalRows || hasLogDateRange || hasLogSearchFilters)
               ? 'No entries match these log filters.'
               : 'No saved entries yet. Add an entry above and it will be saved in data/training-log.json, then shown in this log table.'}
           </p>
