@@ -185,10 +185,48 @@
   margin: 0;
 }
 
-.admin-preference-grid {
+.admin-preference-groups {
   display: grid;
-  grid-template-columns: repeat(2, minmax(180px, 1fr));
+  gap: 16px;
+}
+
+.admin-preference-group {
+  display: grid;
+  gap: 9px;
+}
+
+.admin-preference-group h4 {
+  color: var(--text-h);
+  font-size: 12px;
+  margin: 0;
+}
+
+.admin-preference-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
   gap: 12px;
+}
+
+.admin-preference-date-field {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 7px;
+}
+
+.admin-preference-date-field span {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.admin-preference-date-field input {
+  width: 148px;
+  min-height: 34px;
+  border-radius: 999px;
+  padding: 5px 11px;
+  font-size: 12px;
 }
 
 .admin-tabs {

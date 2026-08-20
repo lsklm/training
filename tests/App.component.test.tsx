@@ -261,6 +261,67 @@ test('distance and time exercises can drive the trend chart', async () => {
   )
 })
 
+test('running trend can be limited to one year', async () => {
+  const user = userEvent.setup()
+
+  await renderApp([
+    {
+      id: 'old-run',
+      date: '2025-08-19',
+      running: { distanceKm: 5, time: '25:00' },
+    },
+    {
+      id: 'year-run',
+      date: '2025-08-20',
+      running: { distanceKm: 6, time: '30:00' },
+    },
+    {
+      id: 'month-run',
+      date: '2026-07-20',
+      running: { distanceKm: 7, time: '35:00' },
+    },
+    {
+      id: 'week-run',
+      date: '2026-08-14',
+      running: { distanceKm: 8, time: '40:00' },
+    },
+  ])
+
+  await user.click(
+    within(screen.getByLabelText(/Running trend range/i)).getByRole('button', {
+      name: /^Day$/i,
+    }),
+  )
+
+  assert.equal(
+    document.querySelectorAll('.running-trend-chart .chart-hit-area').length,
+    4,
+  )
+
+  await user.click(
+    within(screen.getByLabelText(/Running trend window/i)).getByRole('button', {
+      name: /^1Y$/i,
+    }),
+  )
+  assert.equal(
+    document.querySelectorAll('.running-trend-chart .chart-hit-area').length,
+    3,
+  )
+
+  assert.equal(
+    within(screen.getByLabelText(/Running trend window/i)).queryByRole('button', {
+      name: /^1M$/i,
+    }),
+    null,
+  )
+  assert.equal(
+    within(screen.getByLabelText(/Running trend window/i)).queryByRole('button', {
+      name: /^1W$/i,
+    }),
+    null,
+  )
+})
+
 test('component flow exports the current log as a versioned JSON backup', async () => {
   const user = userEvent.setup()
   const initialEntries: TrainingEntry[] = [
@@ -365,22 +426,36 @@ test('settings can save user preference defaults', async () => {
   await user.click(screen.getByRole('button', { name: /Open settings/i }))
   const settingsDialog = await screen.findByRole('dialog', { name: /Settings/i })
 
-  await user.selectOptions(within(settingsDialog).getByLabelText(/Theme/i), 'dark')
-  await user.selectOptions(
-    within(settingsDialog).getByLabelText(/Personal best/i),
-    'total',
+  await user.click(
+    within(within(settingsDialog).getByLabelText(/Theme preference/i)).getByRole(
+      'button',
+      { name: /Dark/i },
+    ),
   )
-  await user.selectOptions(
-    within(settingsDialog).getByLabelText(/Chart range/i),
-    '7',
+  await user.click(
+    within(
+      within(settingsDialog).getByLabelText(/Personal best preference/i),
+    ).getByRole('button', { name: /Total/i }),
   )
-  await user.selectOptions(
-    within(settingsDialog).getByLabelText(/Chart grouping/i),
-    'week',
+  await user.click(
+    within(
+      within(settingsDialog).getByLabelText(/Chart range preference/i),
+    ).getByRole('button', { name: /7/i }),
   )
-  await user.selectOptions(
-    within(settingsDialog).getByLabelText(/Log rows/i),
-    'goals',
+  await user.click(
+    within(
+      within(settingsDialog).getByLabelText(/Chart grouping preference/i),
+    ).getByRole('button', { name: /Week/i }),
+  )
+  await user.click(
+    within(
+      within(settingsDialog).getByLabelText(/Running trend preference/i),
+    ).getByRole('button', { name: /1Y/i }),
+  )
+  await user.click(
+    within(
+      within(settingsDialog).getByLabelText(/Log rows preference/i),
+    ).getByRole('button', { name: /Goals/i }),
   )
   await user.type(
     within(settingsDialog).getByLabelText(/Log from/i),
@@ -398,6 +473,12 @@ test('settings can save user preference defaults', async () => {
   })
 
   assert.ok(screen.getByRole('heading', { name: /Last 7 Days/i }))
+  assert.equal(
+    within(screen.getByLabelText(/Running trend window/i))
+      .getByRole('button', { name: /^1Y$/i })
+      .getAttribute('aria-pressed'),
+    'true',
+  )
   assert.match(
     document.querySelector('.personal-bests-panel')?.textContent ?? '',
     /26/,
@@ -409,6 +490,7 @@ test('settings can save user preference defaults', async () => {
       personalBestMode: 'total',
       chartRange: 7,
       chartAggregation: 'week',
+      runningTrendRange: 'year',
       showOnlyGoalRows: true,
       logStartDate: '2026-08-13',
       logEndDate: '2026-08-13',
@@ -468,14 +550,22 @@ test('log can filter to only entries with goal matches', async () => {
 
   assert.equal(getEntryRows().length, 2)
 
-  await user.click(screen.getByRole('button', { name: /^Goals$/i }))
+  await user.click(
+    within(screen.getByLabelText(/Log row filter/i)).getByRole('button', {
+      name: /^Goals$/i,
+    }),
+  )
 
   await waitFor(() => {
     assert.equal(getEntryRows().length, 1)
   })
   assert.match(getEntryRows()[0].textContent ?? '', /13 Aug 2026/)
 
-  await user.click(screen.getByRole('button', { name: /^All$/i }))
+  await user.click(
+    within(screen.getByLabelText(/Log row filter/i)).getByRole('button', {
+      name: /^All$/i,
+    }),
+  )
 
   await waitFor(() => {
     assert.equal(getEntryRows().length, 2)

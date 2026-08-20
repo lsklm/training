@@ -30,6 +30,7 @@ import type {
   PersonalBest,
   PersonalBestMode,
   RunningTrendMetric,
+  RunningTrendRange,
   Theme,
   GoalSettings,
   UserPreferences,
@@ -412,11 +413,15 @@ const isChartRange = (value: unknown): value is ChartRange =>
 const isChartAggregation = (value: unknown): value is ChartAggregation =>
   value === 'day' || value === 'week' || value === 'month'
 
+const isRunningTrendRange = (value: unknown): value is RunningTrendRange =>
+  value === 'all' || value === 'year'
+
 const getDefaultUserPreferences = (): UserPreferences => ({
   theme: getPreferredTheme(),
   personalBestMode: 'set',
   chartRange: 30,
   chartAggregation: 'day',
+  runningTrendRange: 'all',
   showOnlyGoalRows: false,
   logStartDate: '',
   logEndDate: '',
@@ -456,6 +461,9 @@ const getStoredUserPreferences = (): UserPreferences => {
       chartAggregation: isChartAggregation(candidate.chartAggregation)
         ? candidate.chartAggregation
         : defaultPreferences.chartAggregation,
+      runningTrendRange: isRunningTrendRange(candidate.runningTrendRange)
+        ? candidate.runningTrendRange
+        : defaultPreferences.runningTrendRange,
       showOnlyGoalRows:
         typeof candidate.showOnlyGoalRows === 'boolean'
           ? candidate.showOnlyGoalRows
@@ -553,6 +561,8 @@ function App() {
     useState<RunningTrendMetric>('distance')
   const [runningTrendAggregation, setRunningTrendAggregation] =
     useState<ChartAggregation>('week')
+  const [runningTrendRange, setRunningTrendRange] =
+    useState<RunningTrendRange>(userPreferences.runningTrendRange)
   const [includeEmptyRunningPeriods, setIncludeEmptyRunningPeriods] =
     useState(false)
   const [showRunningMovingAverage, setShowRunningMovingAverage] = useState(true)
@@ -795,6 +805,7 @@ function App() {
         includeEmptyRunningPeriods,
         runningTrendAggregation,
         runningTrendMetric,
+        runningTrendRange,
         trendExercise: selectedTrendExercise,
       }),
     [
@@ -802,6 +813,7 @@ function App() {
       includeEmptyRunningPeriods,
       runningTrendAggregation,
       runningTrendMetric,
+      runningTrendRange,
       selectedTrendExercise,
     ],
   )
@@ -879,7 +891,9 @@ function App() {
     setPersonalBestMode(nextUserPreferences.personalBestMode)
     setChartRange(nextUserPreferences.chartRange)
     setChartAggregation(nextUserPreferences.chartAggregation)
+    setRunningTrendRange(nextUserPreferences.runningTrendRange)
     setSelectedStatDate(null)
+    setSelectedRunningTrendDate(null)
     setShowOnlyGoalRows(nextUserPreferences.showOnlyGoalRows)
     setLogStartDate(nextUserPreferences.logStartDate)
     setLogEndDate(nextUserPreferences.logEndDate)
@@ -1000,6 +1014,7 @@ function App() {
           runningTrendExerciseOptions={trendExerciseOptions}
           selectedRunningTrendExerciseKey={selectedTrendExercise.key}
           runningTrendAggregation={runningTrendAggregation}
+          runningTrendRange={runningTrendRange}
           chartAggregations={chartAggregations}
           includeEmptyRunningPeriods={includeEmptyRunningPeriods}
           showRunningMovingAverage={showRunningMovingAverage}
@@ -1010,6 +1025,7 @@ function App() {
           setSelectedRunningTrendExerciseKey={setSelectedRunningTrendExerciseKey}
           setRunningTrendMetric={setRunningTrendMetric}
           setRunningTrendAggregation={setRunningTrendAggregation}
+          setRunningTrendRange={setRunningTrendRange}
           setIncludeEmptyRunningPeriods={setIncludeEmptyRunningPeriods}
           setShowRunningMovingAverage={setShowRunningMovingAverage}
         />

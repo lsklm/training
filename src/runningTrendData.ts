@@ -10,8 +10,9 @@ import type { ExerciseType, TrainingEntry } from './trainingData.js'
 import type {
   ChartAggregation,
   RunningTrendMetric,
+  RunningTrendRange,
 } from './appTypes.js'
-import { formatChartDate } from './formatters.js'
+import { formatChartDate, today } from './formatters.js'
 import {
   buildLinePath,
   getMonthLabel,
@@ -35,20 +36,41 @@ const emptyRunningPeriod = (date: string): RunningPeriod => ({
   runTimeSeconds: 0,
 })
 
+const getRunningTrendRangeStart = (
+  range: RunningTrendRange,
+  todayDate: string,
+) => {
+  if (range === 'all') {
+    return null
+  }
+
+  const startDate = parseEntryDate(todayDate)
+
+  startDate.setFullYear(startDate.getFullYear() - 1)
+
+  return dateKeyFromDate(startDate)
+}
+
 export const buildRunningTrendData = ({
   entries,
   includeEmptyRunningPeriods,
   runningTrendAggregation,
   runningTrendMetric,
+  runningTrendRange,
   trendExercise,
+  todayDate = today(),
 }: {
   entries: TrainingEntry[]
   includeEmptyRunningPeriods: boolean
   runningTrendAggregation: ChartAggregation
   runningTrendMetric: RunningTrendMetric
+  runningTrendRange: RunningTrendRange
   trendExercise: ExerciseType
+  todayDate?: string
 }) => {
+  const rangeStartDate = getRunningTrendRangeStart(runningTrendRange, todayDate)
   const periodsByDate = summarizeEntries(entries)
+    .filter((entry) => !rangeStartDate || entry.date >= rangeStartDate)
     .filter((entry) => getDistanceTimeActivityValue(entry, trendExercise))
     .reduce((periods, entry) => {
       const distanceTime = getDistanceTimeActivityValue(entry, trendExercise)

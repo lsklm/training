@@ -5,6 +5,7 @@ import type {
   ChartMetric,
   ChartRange,
   RunningTrendMetric,
+  RunningTrendRange,
 } from '../appTypes.js'
 
 export type FocusSiblingControl = (
@@ -115,6 +116,7 @@ export type RunningTrendControlsProps = {
   runningTrendExerciseOptions: ExerciseType[]
   selectedRunningTrendExerciseKey: string
   runningTrendAggregation: ChartAggregation
+  runningTrendRange: RunningTrendRange
   chartAggregations: Array<{ label: string; value: ChartAggregation }>
   includeEmptyRunningPeriods: boolean
   showRunningMovingAverage: boolean
@@ -123,6 +125,7 @@ export type RunningTrendControlsProps = {
   setSelectedRunningTrendExerciseKey: (exerciseKey: string) => void
   setRunningTrendMetric: (metric: RunningTrendMetric) => void
   setRunningTrendAggregation: (aggregation: ChartAggregation) => void
+  setRunningTrendRange: (range: RunningTrendRange) => void
   setIncludeEmptyRunningPeriods: (includeEmptyPeriods: boolean) => void
   setShowRunningMovingAverage: (showMovingAverage: boolean) => void
 }

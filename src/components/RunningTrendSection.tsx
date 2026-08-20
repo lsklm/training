@@ -1,6 +1,7 @@
 import type {
   ChartAggregation,
   RunningTrendMetric,
+  RunningTrendRange,
 } from '../appTypes.js'
 import type { ExerciseType } from '../trainingData.js'
 import { ChartEmptyState } from './ChartEmptyState.js'
@@ -24,6 +25,7 @@ type RunningTrendSectionProps = {
   runningTrendExerciseOptions: ExerciseType[]
   selectedRunningTrendExerciseKey: string
   runningTrendAggregation: ChartAggregation
+  runningTrendRange: RunningTrendRange
   chartAggregations: Array<{ label: string; value: ChartAggregation }>
   includeEmptyRunningPeriods: boolean
   showRunningMovingAverage: boolean
@@ -34,6 +36,7 @@ type RunningTrendSectionProps = {
   setSelectedRunningTrendExerciseKey: (exerciseKey: string) => void
   setRunningTrendMetric: (metric: RunningTrendMetric) => void
   setRunningTrendAggregation: (aggregation: ChartAggregation) => void
+  setRunningTrendRange: (range: RunningTrendRange) => void
   setIncludeEmptyRunningPeriods: (includeEmptyPeriods: boolean) => void
   setShowRunningMovingAverage: (showMovingAverage: boolean) => void
 }
@@ -47,6 +50,7 @@ export function RunningTrendSection({
   runningTrendExerciseOptions,
   selectedRunningTrendExerciseKey,
   runningTrendAggregation,
+  runningTrendRange,
   chartAggregations,
   includeEmptyRunningPeriods,
   showRunningMovingAverage,
@@ -57,6 +61,7 @@ export function RunningTrendSection({
   setSelectedRunningTrendExerciseKey,
   setRunningTrendMetric,
   setRunningTrendAggregation,
+  setRunningTrendRange,
   setIncludeEmptyRunningPeriods,
   setShowRunningMovingAverage,
 }: RunningTrendSectionProps) {
@@ -71,6 +76,7 @@ export function RunningTrendSection({
           runningTrendExerciseOptions={runningTrendExerciseOptions}
           selectedRunningTrendExerciseKey={selectedRunningTrendExerciseKey}
           runningTrendAggregation={runningTrendAggregation}
+          runningTrendRange={runningTrendRange}
           chartAggregations={chartAggregations}
           includeEmptyRunningPeriods={includeEmptyRunningPeriods}
           showRunningMovingAverage={showRunningMovingAverage}
@@ -79,6 +85,7 @@ export function RunningTrendSection({
           setSelectedRunningTrendExerciseKey={setSelectedRunningTrendExerciseKey}
           setRunningTrendMetric={setRunningTrendMetric}
           setRunningTrendAggregation={setRunningTrendAggregation}
+          setRunningTrendRange={setRunningTrendRange}
           setIncludeEmptyRunningPeriods={setIncludeEmptyRunningPeriods}
           setShowRunningMovingAverage={setShowRunningMovingAverage}
         />

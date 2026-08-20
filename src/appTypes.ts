@@ -41,12 +41,14 @@ export type PersonalBestMode = 'set' | 'total'
 export type ChartRange = 7 | 30 | 90
 export type ChartAggregation = 'day' | 'week' | 'month'
 export type RunningTrendMetric = 'distance' | 'pace'
+export type RunningTrendRange = 'all' | 'year'
 
 export type UserPreferences = {
   theme: Theme
   personalBestMode: PersonalBestMode
   chartRange: ChartRange
   chartAggregation: ChartAggregation
+  runningTrendRange: RunningTrendRange
   showOnlyGoalRows: boolean
   logStartDate: string
   logEndDate: string

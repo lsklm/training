@@ -5,11 +5,17 @@ const runningTrendMetrics = [
   { label: 'Pace', value: 'pace' as const },
 ]
 
+const runningTrendRanges = [
+  { label: 'All', value: 'all' as const },
+  { label: '1Y', value: 'year' as const },
+]
+
 export function RunningTrendControls({
   runningTrendMetric,
   runningTrendExerciseOptions,
   selectedRunningTrendExerciseKey,
   runningTrendAggregation,
+  runningTrendRange,
   chartAggregations,
   includeEmptyRunningPeriods,
   showRunningMovingAverage,
@@ -18,6 +24,7 @@ export function RunningTrendControls({
   setSelectedRunningTrendExerciseKey,
   setRunningTrendMetric,
   setRunningTrendAggregation,
+  setRunningTrendRange,
   setIncludeEmptyRunningPeriods,
   setShowRunningMovingAverage,
 }: RunningTrendControlsProps) {
@@ -42,6 +49,27 @@ export function RunningTrendControls({
           </select>
         </div>
       )}
+
+      <div className="chart-control-group">
+        <span>Window</span>
+        <div className="range-control" aria-label="Running trend window">
+          {runningTrendRanges.map((range) => (
+            <button
+              type="button"
+              aria-pressed={runningTrendRange === range.value}
+              className={runningTrendRange === range.value ? 'active' : ''}
+              key={range.value}
+              onKeyDown={(event) => focusSiblingControl(event, 'button', true)}
+              onClick={() => {
+                setSelectedRunningTrendDate(null)
+                setRunningTrendRange(range.value)
+              }}
+            >
+              {range.label}
+            </button>
+          ))}
+        </div>
+      </div>
 
       <div className="chart-control-group">
         <span>Metric</span>

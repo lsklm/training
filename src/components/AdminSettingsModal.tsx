@@ -10,7 +10,7 @@ import type {
   ChartRange,
   GoalSettings,
   PersonalBestMode,
-  Theme,
+  RunningTrendRange,
   UserPreferences,
 } from '../appTypes.js'
 
@@ -54,6 +54,26 @@ const exerciseKindLabels: Record<ExerciseKind, string> = {
   weightedSets: 'Sets + weight',
   distanceTime: 'Distance + time',
 }
+
+const themeOptions = [
+  { label: 'Light', value: 'light' as const },
+  { label: 'Dark', value: 'dark' as const },
+]
+
+const personalBestOptions = [
+  { label: 'Set', value: 'set' as const },
+  { label: 'Total', value: 'total' as const },
+]
+
+const runningTrendRangeOptions = [
+  { label: 'All', value: 'all' as const },
+  { label: '1Y', value: 'year' as const },
+]
+
+const logRowOptions = [
+  { label: 'All', value: false },
+  { label: 'Goals', value: true },
+]
 
 export function AdminSettingsModal({
   exerciseTypes,
@@ -315,107 +335,225 @@ export function AdminSettingsModal({
               aria-labelledby="admin-preferences-tab"
             >
               <h3>Preferences</h3>
-              <div className="admin-preference-grid">
-                <label>
-                  <span>Theme</span>
-                  <select
-                    value={draftUserPreferences.theme}
-                    onChange={(event) =>
-                      updateUserPreference('theme', event.target.value as Theme)
-                    }
-                  >
-                    <option value="light">Light</option>
-                    <option value="dark">Dark</option>
-                  </select>
-                </label>
-                <label>
-                  <span>Personal best</span>
-                  <select
-                    value={draftUserPreferences.personalBestMode}
-                    onChange={(event) =>
-                      updateUserPreference(
-                        'personalBestMode',
-                        event.target.value as PersonalBestMode,
-                      )
-                    }
-                  >
-                    <option value="set">Best set</option>
-                    <option value="total">Best total</option>
-                  </select>
-                </label>
-                <label>
-                  <span>Chart range</span>
-                  <select
-                    value={draftUserPreferences.chartRange}
-                    onChange={(event) =>
-                      updateUserPreference(
-                        'chartRange',
-                        Number(event.target.value) as ChartRange,
-                      )
-                    }
-                  >
-                    {chartRanges.map((range) => (
-                      <option value={range} key={range}>
-                        {range} days
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  <span>Chart grouping</span>
-                  <select
-                    value={draftUserPreferences.chartAggregation}
-                    onChange={(event) =>
-                      updateUserPreference(
-                        'chartAggregation',
-                        event.target.value as ChartAggregation,
-                      )
-                    }
-                  >
-                    {chartAggregations.map((aggregation) => (
-                      <option value={aggregation.value} key={aggregation.value}>
-                        {aggregation.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  <span>Log rows</span>
-                  <select
-                    value={draftUserPreferences.showOnlyGoalRows ? 'goals' : 'all'}
-                    onChange={(event) =>
-                      updateUserPreference(
-                        'showOnlyGoalRows',
-                        event.target.value === 'goals',
-                      )
-                    }
-                  >
-                    <option value="all">All rows</option>
-                    <option value="goals">Goal rows</option>
-                  </select>
-                </label>
-                <label>
-                  <span>Log from</span>
-                  <input
-                    type="date"
-                    value={draftUserPreferences.logStartDate}
-                    max={draftUserPreferences.logEndDate || undefined}
-                    onChange={(event) =>
-                      updateUserPreference('logStartDate', event.target.value)
-                    }
-                  />
-                </label>
-                <label>
-                  <span>Log to</span>
-                  <input
-                    type="date"
-                    value={draftUserPreferences.logEndDate}
-                    min={draftUserPreferences.logStartDate || undefined}
-                    onChange={(event) =>
-                      updateUserPreference('logEndDate', event.target.value)
-                    }
-                  />
-                </label>
+              <div className="admin-preference-groups">
+                <section className="admin-preference-group" aria-labelledby="appearance-preferences-title">
+                  <h4 id="appearance-preferences-title">Appearance</h4>
+                  <div className="admin-preference-controls">
+                    <div className="chart-control-group">
+                      <span>Theme</span>
+                      <div className="range-control" aria-label="Theme preference">
+                        {themeOptions.map((option) => (
+                          <button
+                            type="button"
+                            aria-pressed={draftUserPreferences.theme === option.value}
+                            className={
+                              draftUserPreferences.theme === option.value
+                                ? 'active'
+                                : ''
+                            }
+                            key={option.value}
+                            onClick={() =>
+                              updateUserPreference('theme', option.value)
+                            }
+                          >
+                            {option.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </section>
+
+                <section className="admin-preference-group" aria-labelledby="summary-preferences-title">
+                  <h4 id="summary-preferences-title">Summary</h4>
+                  <div className="admin-preference-controls">
+                    <div className="chart-control-group">
+                      <span>Personal best</span>
+                      <div
+                        className="range-control"
+                        aria-label="Personal best preference"
+                      >
+                        {personalBestOptions.map((option) => (
+                          <button
+                            type="button"
+                            aria-pressed={
+                              draftUserPreferences.personalBestMode ===
+                              option.value
+                            }
+                            className={
+                              draftUserPreferences.personalBestMode ===
+                              option.value
+                                ? 'active'
+                                : ''
+                            }
+                            key={option.value}
+                            onClick={() =>
+                              updateUserPreference(
+                                'personalBestMode',
+                                option.value as PersonalBestMode,
+                              )
+                            }
+                          >
+                            {option.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </section>
+
+                <section className="admin-preference-group" aria-labelledby="chart-preferences-title">
+                  <h4 id="chart-preferences-title">Charts</h4>
+                  <div className="admin-preference-controls">
+                    <div className="chart-control-group">
+                      <span>Range</span>
+                      <div className="range-control" aria-label="Chart range preference">
+                        {chartRanges.map((range) => (
+                          <button
+                            type="button"
+                            aria-pressed={
+                              draftUserPreferences.chartRange === range
+                            }
+                            className={
+                              draftUserPreferences.chartRange === range
+                                ? 'active'
+                                : ''
+                            }
+                            key={range}
+                            onClick={() =>
+                              updateUserPreference('chartRange', range)
+                            }
+                          >
+                            {range}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="chart-control-group">
+                      <span>Grouping</span>
+                      <div
+                        className="range-control"
+                        aria-label="Chart grouping preference"
+                      >
+                        {chartAggregations.map((aggregation) => (
+                          <button
+                            type="button"
+                            aria-pressed={
+                              draftUserPreferences.chartAggregation ===
+                              aggregation.value
+                            }
+                            className={
+                              draftUserPreferences.chartAggregation ===
+                              aggregation.value
+                                ? 'active'
+                                : ''
+                            }
+                            key={aggregation.value}
+                            onClick={() =>
+                              updateUserPreference(
+                                'chartAggregation',
+                                aggregation.value as ChartAggregation,
+                              )
+                            }
+                          >
+                            {aggregation.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="chart-control-group">
+                      <span>Running trend</span>
+                      <div
+                        className="range-control"
+                        aria-label="Running trend preference"
+                      >
+                        {runningTrendRangeOptions.map((option) => (
+                          <button
+                            type="button"
+                            aria-pressed={
+                              draftUserPreferences.runningTrendRange ===
+                              option.value
+                            }
+                            className={
+                              draftUserPreferences.runningTrendRange ===
+                              option.value
+                                ? 'active'
+                                : ''
+                            }
+                            key={option.value}
+                            onClick={() =>
+                              updateUserPreference(
+                                'runningTrendRange',
+                                option.value as RunningTrendRange,
+                              )
+                            }
+                          >
+                            {option.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </section>
+
+                <section className="admin-preference-group" aria-labelledby="log-preferences-title">
+                  <h4 id="log-preferences-title">Log Defaults</h4>
+                  <div className="admin-preference-controls">
+                    <div className="chart-control-group">
+                      <span>Rows</span>
+                      <div className="range-control" aria-label="Log rows preference">
+                        {logRowOptions.map((option) => (
+                          <button
+                            type="button"
+                            aria-pressed={
+                              draftUserPreferences.showOnlyGoalRows ===
+                              option.value
+                            }
+                            className={
+                              draftUserPreferences.showOnlyGoalRows ===
+                              option.value
+                                ? 'active'
+                                : ''
+                            }
+                            key={option.label}
+                            onClick={() =>
+                              updateUserPreference(
+                                'showOnlyGoalRows',
+                                option.value,
+                              )
+                            }
+                          >
+                            {option.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <label className="admin-preference-date-field">
+                      <span>From</span>
+                      <input
+                        aria-label="Log from"
+                        type="date"
+                        value={draftUserPreferences.logStartDate}
+                        max={draftUserPreferences.logEndDate || undefined}
+                        onChange={(event) =>
+                          updateUserPreference('logStartDate', event.target.value)
+                        }
+                      />
+                    </label>
+                    <label className="admin-preference-date-field">
+                      <span>To</span>
+                      <input
+                        aria-label="Log to"
+                        type="date"
+                        value={draftUserPreferences.logEndDate}
+                        min={draftUserPreferences.logStartDate || undefined}
+                        onChange={(event) =>
+                          updateUserPreference('logEndDate', event.target.value)
+                        }
+                      />
+                    </label>
+                  </div>
+                </section>
               </div>
             </section>
           )}
