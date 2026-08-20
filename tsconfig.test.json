@@ -17,6 +17,7 @@
   "include": [
     "src/App.tsx",
     "src/trainingData.ts",
+    "settingsFileApi.ts",
     "trainingLogFileApi.ts",
     "tests/**/*.ts",
     "tests/**/*.tsx"

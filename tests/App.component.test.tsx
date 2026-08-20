@@ -421,7 +421,7 @@ test('settings can save user preference defaults', async () => {
     },
   ]
 
-  await renderApp(initialEntries)
+  const { putRequests } = await renderApp(initialEntries)
 
   await user.click(screen.getByRole('button', { name: /Open settings/i }))
   const settingsDialog = await screen.findByRole('dialog', { name: /Settings/i })
@@ -496,6 +496,42 @@ test('settings can save user preference defaults', async () => {
       logEndDate: '2026-08-13',
     },
   )
+  assert.deepEqual(putRequests.at(-1)?.body, {
+    schemaVersion: 1,
+    userPreferences: {
+      theme: 'dark',
+      personalBestMode: 'total',
+      chartRange: 7,
+      chartAggregation: 'week',
+      runningTrendRange: 'year',
+      showOnlyGoalRows: true,
+      logStartDate: '2026-08-13',
+      logEndDate: '2026-08-13',
+    },
+    exerciseTypes: [
+      {
+        key: 'running',
+        label: 'Running',
+        kind: 'distanceTime',
+        showTrend: true,
+      },
+      { key: 'pushUps', label: 'Push-ups', kind: 'sets', showTrend: false },
+      { key: 'crunches', label: 'Crunches', kind: 'sets', showTrend: false },
+      { key: 'pullUps', label: 'Pull-ups', kind: 'sets', showTrend: false },
+    ],
+    goalSettings: {
+      exercises: {
+        pushUps: 70,
+        crunches: 71,
+        pullUps: 10,
+      },
+      runBenchmark: {
+        distanceKm: 3.2,
+        distanceToleranceKm: 0.2,
+        time: '14:42',
+      },
+    },
+  })
 })
 
 test('table highlights values that meet configured goals', async () => {

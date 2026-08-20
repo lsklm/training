@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "userPreferences": {
+    "theme": "dark",
+    "personalBestMode": "set",
+    "chartRange": 7,
+    "chartAggregation": "day",
+    "runningTrendRange": "all",
+    "showOnlyGoalRows": false,
+    "logStartDate": "",
+    "logEndDate": ""
+  },
+  "exerciseTypes": [
+    {
+      "key": "running",
+      "label": "Running",
+      "kind": "distanceTime",
+      "showTrend": true
+    },
+    {
+      "key": "pushUps",
+      "label": "Push-ups",
+      "kind": "sets",
+      "showTrend": false
+    },
+    {
+      "key": "crunches",
+      "label": "Crunches",
+      "kind": "sets",
+      "showTrend": false
+    },
+    {
+      "key": "pullUps",
+      "label": "Pull-ups",
+      "kind": "sets",
+      "showTrend": false
+    },
+    {
+      "key": "benchPress",
+      "label": "Bench Press",
+      "kind": "weightedSets",
+      "showTrend": false
+    }
+  ],
+  "goalSettings": {
+    "exercises": {
+      "pushUps": 70,
+      "crunches": 71,
+      "pullUps": 10,
+      "benchPress": 95
+    },
+    "runBenchmark": {
+      "distanceKm": 3.2,
+      "distanceToleranceKm": 0.2,
+      "time": "14:42"
+    }
+  }
+}

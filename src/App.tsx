@@ -41,6 +41,10 @@ import {
   hasEntryGoalHit,
   syncTrainingGoals,
 } from './goals.js'
+import {
+  createTrainingSettingsFile,
+  validateTrainingSettingsFile,
+} from './settingsData.js'
 import { useEntries } from './hooks/useEntries.js'
 import { useEntryForm } from './hooks/useEntryForm.js'
 import { useModals } from './hooks/useModals.js'
@@ -62,6 +66,7 @@ const themeStorageKey = 'training-log:theme'
 const userPreferencesStorageKey = 'training-log:user-preferences'
 const exerciseSettingsStorageKey = 'training-log:exercise-types'
 const goalSettingsStorageKey = 'training-log:goal-settings'
+const settingsApiPath = '/api/settings'
 
 const syncExerciseTypes = (nextExerciseTypes: ExerciseType[]) => {
   exerciseTypes.splice(0, exerciseTypes.length, ...nextExerciseTypes)
@@ -606,7 +611,66 @@ function App() {
   const importInputRef = useRef<HTMLInputElement | null>(null)
   const logRowRefs = useRef<Record<string, HTMLTableRowElement | null>>({})
   const highlightTimeoutRef = useRef<number | null>(null)
+  const settingsLoadAttemptedRef = useRef(false)
   const [highlightedLogDate, setHighlightedLogDate] = useState<string | null>(null)
+
+  const applyTrainingSettings = useCallback(
+    (
+      nextUserPreferences: UserPreferences,
+      nextExerciseTypes: ExerciseType[],
+      nextGoalSettings: GoalSettings,
+    ) => {
+      syncExerciseTypes(nextExerciseTypes)
+      syncTrainingGoals(nextGoalSettings)
+      window.localStorage.setItem(
+        userPreferencesStorageKey,
+        JSON.stringify(nextUserPreferences),
+      )
+      window.localStorage.setItem(
+        exerciseSettingsStorageKey,
+        JSON.stringify(nextExerciseTypes),
+      )
+      window.localStorage.setItem(
+        goalSettingsStorageKey,
+        JSON.stringify(nextGoalSettings),
+      )
+      setUserPreferences(nextUserPreferences)
+      setTheme(nextUserPreferences.theme)
+      setConfiguredExerciseTypes(nextExerciseTypes)
+      setGoalSettings(nextGoalSettings)
+      setPersonalBestMode(nextUserPreferences.personalBestMode)
+      setChartRange(nextUserPreferences.chartRange)
+      setChartAggregation(nextUserPreferences.chartAggregation)
+      setRunningTrendRange(nextUserPreferences.runningTrendRange)
+      setSelectedStatDate(null)
+      setSelectedRunningTrendDate(null)
+      setShowOnlyGoalRows(nextUserPreferences.showOnlyGoalRows)
+      setLogStartDate(nextUserPreferences.logStartDate)
+      setLogEndDate(nextUserPreferences.logEndDate)
+    },
+    [],
+  )
+
+  const persistTrainingSettings = useCallback(
+    async (
+      nextUserPreferences: UserPreferences,
+      nextExerciseTypes: ExerciseType[],
+      nextGoalSettings: GoalSettings,
+    ) => {
+      const settingsFile = createTrainingSettingsFile({
+        userPreferences: nextUserPreferences,
+        exerciseTypes: nextExerciseTypes,
+        goalSettings: nextGoalSettings,
+      })
+
+      await fetch(settingsApiPath, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(settingsFile),
+      })
+    },
+    [],
+  )
 
   const saveExerciseTypes = useCallback((nextExerciseTypes: ExerciseType[]) => {
     const normalizedExerciseTypes =
@@ -624,7 +688,12 @@ function App() {
       JSON.stringify(normalizedExerciseTypes),
     )
     setConfiguredExerciseTypes(normalizedExerciseTypes)
-  }, [])
+    void persistTrainingSettings(
+      userPreferences,
+      normalizedExerciseTypes,
+      goalSettings,
+    ).catch(() => undefined)
+  }, [goalSettings, persistTrainingSettings, userPreferences])
 
   const {
     importPreview,
@@ -691,6 +760,54 @@ function App() {
     showDeleteUndo,
     undoDelete,
   } = useUndoDelete({ entries, saveEntries })
+
+  useEffect(() => {
+    if (settingsLoadAttemptedRef.current) {
+      return
+    }
+
+    settingsLoadAttemptedRef.current = true
+
+    const loadSettings = async () => {
+      try {
+        const response = await fetch(settingsApiPath)
+
+        if (response.status === 404) {
+          await persistTrainingSettings(
+            userPreferences,
+            configuredExerciseTypes,
+            goalSettings,
+          )
+          return
+        }
+
+        if (!response.ok) {
+          return
+        }
+
+        const settingsFile = validateTrainingSettingsFile(
+          await response.json(),
+          getDefaultUserPreferences(),
+        )
+
+        applyTrainingSettings(
+          settingsFile.userPreferences,
+          settingsFile.exerciseTypes,
+          settingsFile.goalSettings,
+        )
+      } catch {
+        // Keep localStorage/default settings when file-backed settings are absent.
+      }
+    }
+
+    void loadSettings()
+  }, [
+    applyTrainingSettings,
+    configuredExerciseTypes,
+    goalSettings,
+    persistTrainingSettings,
+    userPreferences,
+  ])
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -872,31 +989,21 @@ function App() {
     setSelectedStatDate(null)
   }
 
-  const saveGoalSettings = (nextGoalSettings: GoalSettings) => {
-    syncTrainingGoals(nextGoalSettings)
-    window.localStorage.setItem(
-      goalSettingsStorageKey,
-      JSON.stringify(nextGoalSettings),
+  const saveTrainingSettings = (
+    nextUserPreferences: UserPreferences,
+    nextExerciseTypes: ExerciseType[],
+    nextGoalSettings: GoalSettings,
+  ) => {
+    applyTrainingSettings(
+      nextUserPreferences,
+      nextExerciseTypes,
+      nextGoalSettings,
     )
-    setGoalSettings(nextGoalSettings)
-  }
-
-  const saveUserPreferences = (nextUserPreferences: UserPreferences) => {
-    window.localStorage.setItem(
-      userPreferencesStorageKey,
-      JSON.stringify(nextUserPreferences),
-    )
-    setUserPreferences(nextUserPreferences)
-    setTheme(nextUserPreferences.theme)
-    setPersonalBestMode(nextUserPreferences.personalBestMode)
-    setChartRange(nextUserPreferences.chartRange)
-    setChartAggregation(nextUserPreferences.chartAggregation)
-    setRunningTrendRange(nextUserPreferences.runningTrendRange)
-    setSelectedStatDate(null)
-    setSelectedRunningTrendDate(null)
-    setShowOnlyGoalRows(nextUserPreferences.showOnlyGoalRows)
-    setLogStartDate(nextUserPreferences.logStartDate)
-    setLogEndDate(nextUserPreferences.logEndDate)
+    void persistTrainingSettings(
+      nextUserPreferences,
+      nextExerciseTypes,
+      nextGoalSettings,
+    ).catch(() => undefined)
   }
 
   const startAdmin = () => {
@@ -1076,9 +1183,7 @@ function App() {
           adminModalRef={adminModalRef}
           adminCloseButtonRef={adminCloseButtonRef}
           closeAdmin={closeAdmin}
-          saveExerciseTypes={saveExerciseTypes}
-          saveGoalSettings={saveGoalSettings}
-          saveUserPreferences={saveUserPreferences}
+          saveTrainingSettings={saveTrainingSettings}
         />
       )}
 

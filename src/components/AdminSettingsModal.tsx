@@ -23,9 +23,11 @@ type AdminSettingsModalProps = {
   adminModalRef: MutableRefObject<HTMLElement | null>
   adminCloseButtonRef: MutableRefObject<HTMLButtonElement | null>
   closeAdmin: () => void
-  saveExerciseTypes: (exerciseTypes: ExerciseType[]) => void
-  saveGoalSettings: (goalSettings: GoalSettings) => void
-  saveUserPreferences: (userPreferences: UserPreferences) => void
+  saveTrainingSettings: (
+    userPreferences: UserPreferences,
+    exerciseTypes: ExerciseType[],
+    goalSettings: GoalSettings,
+  ) => void
 }
 
 const createExerciseKey = (label: string, existingKeys: Set<string>) => {
@@ -84,9 +86,7 @@ export function AdminSettingsModal({
   adminModalRef,
   adminCloseButtonRef,
   closeAdmin,
-  saveExerciseTypes,
-  saveGoalSettings,
-  saveUserPreferences,
+  saveTrainingSettings,
 }: AdminSettingsModalProps) {
   const [draftExercises, setDraftExercises] = useState(exerciseTypes)
   const [draftUserPreferences, setDraftUserPreferences] =
@@ -277,9 +277,7 @@ export function AdminSettingsModal({
       return
     }
 
-    saveUserPreferences(draftUserPreferences)
-    saveExerciseTypes(normalizedExercises)
-    saveGoalSettings({
+    saveTrainingSettings(draftUserPreferences, normalizedExercises, {
       exercises: exerciseGoals,
       runBenchmark: {
         distanceKm: runDistanceKm,

@@ -8,7 +8,6 @@
 ## Admin / Settings
 
 - Add Data settings for JSON export/import, backup list/restore, and a clear-all flow with backup protection.
-- Persist settings separately from training entries, with schema versioning and validation before applying changes.
 
 ## Charts
 
