@@ -1,7 +1,14 @@
 import './componentTestSetup.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import App from '../src/App.js'
 import { formatBackupDate } from '../src/formatters.js'
@@ -267,12 +274,12 @@ test('running trend can be limited to one year', async () => {
   await renderApp([
     {
       id: 'old-run',
-      date: '2025-08-19',
+      date: '2025-08-21',
       running: { distanceKm: 5, time: '25:00' },
     },
     {
       id: 'year-run',
-      date: '2025-08-20',
+      date: '2025-08-22',
       running: { distanceKm: 6, time: '30:00' },
     },
     {
@@ -319,6 +326,44 @@ test('running trend can be limited to one year', async () => {
       name: /^1W$/i,
     }),
     null,
+  )
+})
+
+test('charts highlight the focused day', async () => {
+  await renderApp([
+    {
+      id: 'run',
+      date: '2026-08-13',
+      running: { distanceKm: 3.2, time: '14:42' },
+      exercises: { pushUps: { total: 70, sets: [70] } },
+    },
+  ])
+
+  const summaryHitArea = document.querySelector<SVGRectElement>(
+    '.summary-stats-card .chart-hit-area',
+  )
+  assert.ok(summaryHitArea)
+
+  fireEvent.focus(summaryHitArea)
+  assert.equal(
+    document.querySelectorAll('.summary-stats-card .chart-day-highlight').length,
+    1,
+  )
+  fireEvent.blur(summaryHitArea)
+  assert.equal(
+    document.querySelectorAll('.summary-stats-card .chart-day-highlight').length,
+    0,
+  )
+
+  const runningHitArea = document.querySelector<SVGRectElement>(
+    '.running-trend-card .chart-hit-area',
+  )
+  assert.ok(runningHitArea)
+
+  fireEvent.focus(runningHitArea)
+  assert.equal(
+    document.querySelectorAll('.running-trend-card .chart-day-highlight').length,
+    1,
   )
 })
 

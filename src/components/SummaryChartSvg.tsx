@@ -19,6 +19,7 @@ type SummaryChartSvgProps = {
   chartDayTargets: SummaryChartTarget[]
   chartDateLabels: SummaryChartDateLabel[]
   hasChartData: boolean
+  selectedStatDate: string | null
   focusSiblingControl: FocusSiblingControl
   setSelectedStatDate: (date: string | null) => void
 }
@@ -30,9 +31,13 @@ export function SummaryChartSvg({
   chartDayTargets,
   chartDateLabels,
   hasChartData,
+  selectedStatDate,
   focusSiblingControl,
   setSelectedStatDate,
 }: SummaryChartSvgProps) {
+  const selectedTarget =
+    chartDayTargets.find((stat) => stat.date === selectedStatDate) ?? null
+
   return (
     <svg
       className="stats-chart"
@@ -45,6 +50,16 @@ export function SummaryChartSvg({
       <line x1="50" y1="176" x2="750" y2="176" />
       {hasChartData && <line x1="50" y1="108" x2="750" y2="108" />}
       <line x1="50" y1="40" x2="750" y2="40" />
+
+      {selectedTarget && (
+        <rect
+          className="chart-day-highlight"
+          x={selectedTarget.x}
+          y="40"
+          width={selectedTarget.width}
+          height="136"
+        />
+      )}
 
       {chartScales.distance.map((value, index) => (
         <text

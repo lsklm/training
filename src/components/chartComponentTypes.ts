@@ -46,6 +46,7 @@ export type SummaryChartDateLabel = {
 }
 
 export type SummarySelectedStat = {
+  date: string
   tooltipTitle: string
   distance: number
   runTimeSeconds: number

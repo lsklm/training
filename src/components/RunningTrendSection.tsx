@@ -100,6 +100,7 @@ export function RunningTrendSection({
             runningTrendAggregation={runningTrendAggregation}
             showRunningMovingAverage={showRunningMovingAverage}
             hasRunningTrendMetricData={hasRunningTrendMetricData}
+            selectedRunningTrendDate={selectedRunningTrendPoint?.date ?? null}
             focusSiblingControl={focusSiblingControl}
             setSelectedRunningTrendDate={setSelectedRunningTrendDate}
           />

@@ -85,6 +85,7 @@ export function SummaryChartSection({
             chartDayTargets={chartDayTargets}
             chartDateLabels={chartDateLabels}
             hasChartData={hasChartData}
+            selectedStatDate={selectedStat?.date ?? null}
             focusSiblingControl={focusSiblingControl}
             setSelectedStatDate={setSelectedStatDate}
           />

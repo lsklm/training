@@ -17,6 +17,7 @@ type RunningTrendSvgProps = {
   runningTrendAggregation: ChartAggregation
   showRunningMovingAverage: boolean
   hasRunningTrendMetricData: boolean
+  selectedRunningTrendDate: string | null
   focusSiblingControl: FocusSiblingControl
   setSelectedRunningTrendDate: (date: string | null) => void
 }
@@ -28,6 +29,7 @@ export function RunningTrendSvg({
   runningTrendAggregation,
   showRunningMovingAverage,
   hasRunningTrendMetricData,
+  selectedRunningTrendDate,
   focusSiblingControl,
   setSelectedRunningTrendDate,
 }: RunningTrendSvgProps) {
@@ -37,6 +39,9 @@ export function RunningTrendSvg({
       : runningTrend.paceScale
   const trendLineClass =
     runningTrendMetric === 'distance' ? 'trend-distance-line' : 'trend-pace-line'
+  const selectedTarget =
+    runningTrendTargets.find((point) => point.date === selectedRunningTrendDate) ??
+    null
 
   return (
     <svg
@@ -50,6 +55,16 @@ export function RunningTrendSvg({
       <line x1="72" y1="176" x2="760" y2="176" />
       {hasRunningTrendMetricData && <line x1="72" y1="105" x2="760" y2="105" />}
       <line x1="72" y1="34" x2="760" y2="34" />
+
+      {selectedTarget && (
+        <rect
+          className="chart-day-highlight"
+          x={selectedTarget.hitX}
+          y="34"
+          width={selectedTarget.hitWidth}
+          height="142"
+        />
+      )}
 
       {hasRunningTrendMetricData &&
         scale.map((value, index) => (

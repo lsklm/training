@@ -85,6 +85,12 @@
   outline: none;
 }
 
+.stats-chart .chart-day-highlight {
+  fill: var(--accent-bg);
+  opacity: 0.72;
+  pointer-events: none;
+}
+
 .stats-chart .chart-hit-area:focus-visible {
   fill: var(--accent-bg);
   stroke: var(--accent);
