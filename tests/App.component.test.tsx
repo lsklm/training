@@ -685,6 +685,23 @@ test('log can filter to only entries with goal matches', async () => {
   })
 })
 
+test('log goal settings shortcut opens settings to goals', async () => {
+  const user = userEvent.setup()
+
+  await renderApp()
+
+  await user.click(screen.getByRole('button', { name: /Open goal settings/i }))
+  const adminDialog = await screen.findByRole('dialog', { name: /Settings/i })
+
+  assert.equal(
+    within(adminDialog)
+      .getByRole('tab', { name: /^Goals$/i })
+      .getAttribute('aria-selected'),
+    'true',
+  )
+  assert.ok(within(adminDialog).getByLabelText(/Pull-ups goal/i))
+})
+
 test('log can filter entries by date range', async () => {
   const user = userEvent.setup()
   await renderApp([

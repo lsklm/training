@@ -43,6 +43,7 @@ type LogSectionProps = {
   setLogEndDate: (date: string) => void
   setLogNoteSearch: (search: string) => void
   setLogExerciseFilter: (exerciseKey: string) => void
+  openGoalSettings: () => void
   startEdit: (entry: TrainingEntry) => void
   startDelete: (id: string) => void
 }
@@ -64,6 +65,7 @@ export function LogSection({
   setLogEndDate,
   setLogNoteSearch,
   setLogExerciseFilter,
+  openGoalSettings,
   startEdit,
   startDelete,
 }: LogSectionProps) {
@@ -89,7 +91,7 @@ export function LogSection({
         <div className="chart-controls log-controls">
           <div className="chart-control-group log-control-group">
             <span className="log-control-heading">Rows</span>
-            <div className="range-control" aria-label="Log row filter">
+            <div className="range-control log-row-filter" aria-label="Log row filter">
               {[
                 { label: 'All', value: false },
                 { label: 'Goals', value: true },
@@ -97,7 +99,12 @@ export function LogSection({
                 <button
                   type="button"
                   aria-pressed={showOnlyGoalRows === filter.value}
-                  className={showOnlyGoalRows === filter.value ? 'active' : ''}
+                  className={[
+                    showOnlyGoalRows === filter.value ? 'active' : '',
+                    filter.value && showOnlyGoalRows ? 'goal-filter-active' : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
                   key={filter.label}
                   onKeyDown={(event) =>
                     focusSiblingControl(event, 'button', true)
@@ -107,6 +114,23 @@ export function LogSection({
                   {filter.label}
                 </button>
               ))}
+              <button
+                type="button"
+                className={[
+                  'icon-button log-goal-settings-button',
+                  showOnlyGoalRows ? 'active' : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
+                aria-label="Open goal settings"
+                title="Goal settings"
+                onClick={openGoalSettings}
+              >
+                <svg viewBox="0 0 24 24" role="presentation" aria-hidden="true">
+                  <path d="M12 15.5A3.5 3.5 0 1 0 12 8a3.5 3.5 0 0 0 0 7.5Z" />
+                  <path d="m19.4 15 .2 2.2-2 1.2-1.9-1a7.8 7.8 0 0 1-1.7 1l-.3 2.1h-3.4l-.3-2.1a7.8 7.8 0 0 1-1.7-1l-1.9 1-2-1.2.2-2.2a7.4 7.4 0 0 1-.9-1.5L2 12l1.7-1.5c.2-.5.5-1 .9-1.5l-.2-2.2 2-1.2 1.9 1a7.8 7.8 0 0 1 1.7-1l.3-2.1h3.4l.3 2.1a7.8 7.8 0 0 1 1.7 1l1.9-1 2 1.2-.2 2.2c.4.5.7 1 .9 1.5L22 12l-1.7 1.5c-.2.5-.5 1-.9 1.5Z" />
+                </svg>
+              </button>
             </div>
           </div>
           <label className="log-filter-field">

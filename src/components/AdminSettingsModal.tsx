@@ -18,6 +18,7 @@ type AdminSettingsModalProps = {
   exerciseTypes: ExerciseType[]
   goalSettings: GoalSettings
   userPreferences: UserPreferences
+  initialTab: AdminSettingsTab
   chartAggregations: Array<{ label: string; value: ChartAggregation }>
   chartRanges: ChartRange[]
   adminModalRef: MutableRefObject<HTMLElement | null>
@@ -29,6 +30,8 @@ type AdminSettingsModalProps = {
     goalSettings: GoalSettings,
   ) => void
 }
+
+export type AdminSettingsTab = 'preferences' | 'exercises' | 'goals'
 
 const createExerciseKey = (label: string, existingKeys: Set<string>) => {
   const baseKey =
@@ -81,6 +84,7 @@ export function AdminSettingsModal({
   exerciseTypes,
   goalSettings,
   userPreferences,
+  initialTab,
   chartAggregations,
   chartRanges,
   adminModalRef,
@@ -106,9 +110,7 @@ export function AdminSettingsModal({
   const [newExerciseLabel, setNewExerciseLabel] = useState('')
   const [newExerciseKind, setNewExerciseKind] =
     useState<ExerciseKind>('sets')
-  const [activeTab, setActiveTab] = useState<
-    'preferences' | 'exercises' | 'goals'
-  >('preferences')
+  const [activeTab, setActiveTab] = useState<AdminSettingsTab>(initialTab)
   const [error, setError] = useState('')
 
   const updateDraftExercise = (

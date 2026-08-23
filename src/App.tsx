@@ -51,7 +51,10 @@ import { useModals } from './hooks/useModals.js'
 import { useUndoDelete } from './hooks/useUndoDelete.js'
 import { useImportExport } from './useImportExport.js'
 import { AppHeader } from './components/AppHeader.js'
-import { AdminSettingsModal } from './components/AdminSettingsModal.js'
+import {
+  AdminSettingsModal,
+  type AdminSettingsTab,
+} from './components/AdminSettingsModal.js'
 import { DeleteEntryModal } from './components/DeleteEntryModal.js'
 import { EditEntryModal } from './components/EditEntryModal.js'
 import { EntryForm } from './components/EntryForm.js'
@@ -608,6 +611,8 @@ function App() {
     [chartMetrics, visibleMetricPreferences],
   )
   const [adminOpen, setAdminOpen] = useState(false)
+  const [adminInitialTab, setAdminInitialTab] =
+    useState<AdminSettingsTab>('preferences')
   const importInputRef = useRef<HTMLInputElement | null>(null)
   const logRowRefs = useRef<Record<string, HTMLTableRowElement | null>>({})
   const highlightTimeoutRef = useRef<number | null>(null)
@@ -1009,8 +1014,9 @@ function App() {
     ).catch(() => undefined)
   }
 
-  const startAdmin = () => {
+  const startAdmin = (initialTab: AdminSettingsTab = 'preferences') => {
     openAdmin()
+    setAdminInitialTab(initialTab)
     setAdminOpen(true)
   }
 
@@ -1072,7 +1078,7 @@ function App() {
         importInputRef={importInputRef}
         importEntries={importEntries}
         exportEntries={exportEntries}
-        openAdmin={startAdmin}
+        openAdmin={() => startAdmin()}
       />
 
       <EntryForm
@@ -1158,6 +1164,7 @@ function App() {
         setLogEndDate={setLogEndDate}
         setLogNoteSearch={setLogNoteSearch}
         setLogExerciseFilter={setLogExerciseFilter}
+        openGoalSettings={() => startAdmin('goals')}
         startEdit={startEdit}
         startDelete={openDelete}
       />
@@ -1181,6 +1188,7 @@ function App() {
           exerciseTypes={configuredExerciseTypes}
           goalSettings={goalSettings}
           userPreferences={userPreferences}
+          initialTab={adminInitialTab}
           chartAggregations={chartAggregations}
           chartRanges={chartRanges}
           adminModalRef={adminModalRef}

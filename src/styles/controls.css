@@ -164,6 +164,48 @@ button:focus-visible {
   width: 170px;
 }
 
+.log-row-filter {
+  gap: 0;
+}
+
+.log-row-filter .goal-filter-active {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+  padding-right: 4px;
+}
+
+.log-row-filter .log-goal-settings-button {
+  display: inline-grid;
+  place-items: center;
+  width: auto;
+  min-width: 25px;
+  min-height: 28px;
+  border-color: transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  padding: 4px 4px 4px 0;
+  box-shadow: none;
+}
+
+.log-row-filter .log-goal-settings-button.active {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  background: var(--accent);
+  color: var(--button-text);
+}
+
+.log-goal-settings-button:hover {
+  background: var(--table-hover);
+  color: var(--accent);
+  transform: none;
+}
+
+.log-row-filter .log-goal-settings-button.active:hover {
+  background: var(--accent-strong);
+  color: var(--button-text);
+}
+
 .clear-filter-button {
   min-height: 32px;
   border-color: var(--border);
