@@ -29,7 +29,9 @@ type LogSectionProps = {
   goalSettings: GoalSettings
   logStartDate: string
   logEndDate: string
-  logNoteSearch: string
+  defaultLogStartDate: string
+  defaultLogEndDate: string
+  logSearch: string
   logExerciseFilter: string
   highlightedLogDate: string | null
   logRowRefs: MutableRefObject<Record<string, HTMLTableRowElement | null>>
@@ -41,7 +43,7 @@ type LogSectionProps = {
   setShowOnlyGoalRows: (showOnlyGoalRows: boolean) => void
   setLogStartDate: (date: string) => void
   setLogEndDate: (date: string) => void
-  setLogNoteSearch: (search: string) => void
+  setLogSearch: (search: string) => void
   setLogExerciseFilter: (exerciseKey: string) => void
   openGoalSettings: () => void
   startEdit: (entry: TrainingEntry) => void
@@ -55,7 +57,9 @@ export function LogSection({
   goalSettings,
   logStartDate,
   logEndDate,
-  logNoteSearch,
+  defaultLogStartDate,
+  defaultLogEndDate,
+  logSearch,
   logExerciseFilter,
   highlightedLogDate,
   logRowRefs,
@@ -63,14 +67,15 @@ export function LogSection({
   setShowOnlyGoalRows,
   setLogStartDate,
   setLogEndDate,
-  setLogNoteSearch,
+  setLogSearch,
   setLogExerciseFilter,
   openGoalSettings,
   startEdit,
   startDelete,
 }: LogSectionProps) {
-  const hasLogDateRange = Boolean(logStartDate || logEndDate)
-  const hasLogSearchFilters = Boolean(logNoteSearch.trim() || logExerciseFilter)
+  const hasLogDateRange =
+    logStartDate !== defaultLogStartDate || logEndDate !== defaultLogEndDate
+  const hasLogSearchFilters = Boolean(logSearch.trim() || logExerciseFilter)
   const distanceTimeExercises = exerciseTypes.filter(
     (exercise) => exercise.kind === 'distanceTime',
   )
@@ -149,15 +154,6 @@ export function LogSection({
             </select>
           </label>
           <label className="log-filter-field">
-            <span>Notes</span>
-            <input
-              aria-label="Search notes"
-              type="search"
-              value={logNoteSearch}
-              onChange={(event) => setLogNoteSearch(event.target.value)}
-            />
-          </label>
-          <label className="log-filter-field">
             <span>From</span>
             <input
               aria-label="Log start date"
@@ -177,6 +173,15 @@ export function LogSection({
               onChange={(event) => setLogEndDate(event.target.value)}
             />
           </label>
+          <label className="log-filter-field">
+            <span>Search</span>
+            <input
+              aria-label="Search log"
+              type="search"
+              value={logSearch}
+              onChange={(event) => setLogSearch(event.target.value)}
+            />
+          </label>
           {(showOnlyGoalRows || hasLogDateRange || hasLogSearchFilters) && (
             <button
               type="button"
@@ -184,9 +189,9 @@ export function LogSection({
               onClick={() => {
                 setShowOnlyGoalRows(false)
                 setLogExerciseFilter('')
-                setLogNoteSearch('')
-                setLogStartDate('')
-                setLogEndDate('')
+                setLogSearch('')
+                setLogStartDate(defaultLogStartDate)
+                setLogEndDate(defaultLogEndDate)
               }}
             >
               Clear filters

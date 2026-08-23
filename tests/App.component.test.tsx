@@ -11,7 +11,7 @@ import {
 } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import App from '../src/App.js'
-import { formatBackupDate } from '../src/formatters.js'
+import { formatBackupDate, today } from '../src/formatters.js'
 import { createTrainingLogFile } from '../src/trainingData.js'
 import type { TrainingEntry } from '../src/trainingData.js'
 
@@ -534,14 +534,13 @@ test('settings can save user preference defaults', async () => {
       within(settingsDialog).getByLabelText(/Log rows preference/i),
     ).getByRole('button', { name: /Goals/i }),
   )
-  await user.type(
-    within(settingsDialog).getByLabelText(/Log from/i),
-    '2026-08-13',
-  )
-  await user.type(
-    within(settingsDialog).getByLabelText(/Log to/i),
-    '2026-08-13',
-  )
+  const settingsLogFrom = within(settingsDialog).getByLabelText(/Log from/i)
+  const settingsLogTo = within(settingsDialog).getByLabelText(/Log to/i)
+
+  await user.clear(settingsLogFrom)
+  await user.type(settingsLogFrom, '2026-08-13')
+  await user.clear(settingsLogTo)
+  await user.type(settingsLogTo, '2026-08-13')
   await user.click(within(settingsDialog).getByRole('button', { name: /Save/i }))
 
   await waitFor(() => {
@@ -724,8 +723,13 @@ test('log can filter entries by date range', async () => {
 
   assert.equal(getEntryRows().length, 3)
 
-  await user.type(screen.getByLabelText(/Log start date/i), '2026-08-10')
-  await user.type(screen.getByLabelText(/Log end date/i), '2026-08-15')
+  const logStartDateInput =
+    screen.getByLabelText<HTMLInputElement>(/Log start date/i)
+  const logEndDateInput =
+    screen.getByLabelText<HTMLInputElement>(/Log end date/i)
+
+  fireEvent.change(logStartDateInput, { target: { value: '2026-08-10' } })
+  fireEvent.change(logEndDateInput, { target: { value: '2026-08-15' } })
 
   await waitFor(() => {
     assert.equal(getEntryRows().length, 1)
@@ -737,9 +741,39 @@ test('log can filter entries by date range', async () => {
   await waitFor(() => {
     assert.equal(getEntryRows().length, 3)
   })
+  assert.equal(logStartDateInput.value, '2026-08-01')
+  assert.equal(logEndDateInput.value, today())
+  assert.equal(screen.queryByRole('button', { name: /Clear filters/i }), null)
 })
 
-test('log can search notes and filter by exercise type', async () => {
+test('log date filters default to first entry and today', async () => {
+  await renderApp([
+    {
+      id: 'newer',
+      date: '2026-08-13',
+      notes: 'Newer',
+    },
+    {
+      id: 'oldest',
+      date: '2026-08-01',
+      notes: 'Oldest',
+    },
+  ])
+
+  await waitFor(() => {
+    assert.equal(
+      screen.getByLabelText<HTMLInputElement>(/Log start date/i).value,
+      '2026-08-01',
+    )
+    assert.equal(
+      screen.getByLabelText<HTMLInputElement>(/Log end date/i).value,
+      today(),
+    )
+  })
+  assert.equal(screen.queryByRole('button', { name: /Clear filters/i }), null)
+})
+
+test('log can search visible values and filter by exercise type', async () => {
   const user = userEvent.setup()
   await renderApp([
     {
@@ -751,7 +785,7 @@ test('log can search notes and filter by exercise type', async () => {
     {
       id: 'push',
       date: '2026-08-12',
-      exercises: { pushUps: { total: 20, sets: [20] } },
+      exercises: { pushUps: { total: 27, sets: [27] } },
       notes: 'Upper body',
     },
     {
@@ -762,14 +796,48 @@ test('log can search notes and filter by exercise type', async () => {
     },
   ])
 
-  await user.type(screen.getByLabelText(/Search notes/i), 'hill')
+  const logSearchInput = screen.getByLabelText(/Search log/i)
+
+  await user.type(logSearchInput, 'hill')
 
   await waitFor(() => {
     assert.equal(getEntryRows().length, 1)
   })
   assert.match(getEntryRows()[0].textContent ?? '', /Hill intervals/)
 
-  await user.clear(screen.getByLabelText(/Search notes/i))
+  await user.clear(logSearchInput)
+  await user.type(logSearchInput, '13 Aug')
+
+  await waitFor(() => {
+    assert.equal(getEntryRows().length, 1)
+  })
+  assert.match(getEntryRows()[0].textContent ?? '', /Hill intervals/)
+
+  await user.clear(logSearchInput)
+  await user.type(logSearchInput, '3 km')
+
+  await waitFor(() => {
+    assert.equal(getEntryRows().length, 1)
+  })
+  assert.match(getEntryRows()[0].textContent ?? '', /Hill intervals/)
+
+  await user.clear(logSearchInput)
+  await user.type(logSearchInput, '5:00 /km')
+
+  await waitFor(() => {
+    assert.equal(getEntryRows().length, 1)
+  })
+  assert.match(getEntryRows()[0].textContent ?? '', /Hill intervals/)
+
+  await user.clear(logSearchInput)
+  await user.type(logSearchInput, '27')
+
+  await waitFor(() => {
+    assert.equal(getEntryRows().length, 1)
+  })
+  assert.match(getEntryRows()[0].textContent ?? '', /Upper body/)
+
+  await user.clear(logSearchInput)
   await user.selectOptions(screen.getByLabelText(/Exercise filter/i), 'pushUps')
 
   await waitFor(() => {
@@ -777,7 +845,7 @@ test('log can search notes and filter by exercise type', async () => {
   })
   assert.match(getEntryRows()[0].textContent ?? '', /Upper body/)
 
-  await user.type(screen.getByLabelText(/Search notes/i), 'missing')
+  await user.type(logSearchInput, 'missing')
   await screen.findByText(/No entries match these log filters/i)
 
   await user.click(screen.getByRole('button', { name: /Clear filters/i }))

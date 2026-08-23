@@ -35,7 +35,16 @@ import type {
   GoalSettings,
   UserPreferences,
 } from './appTypes.js'
-import { formatDate, formatPace, formatStatValue, today } from './formatters.js'
+import {
+  formatDate,
+  formatDistanceTimeDistance,
+  formatDistanceTimePace,
+  formatDistanceTimeTime,
+  formatExerciseDisplayValue,
+  formatPace,
+  formatStatValue,
+  today,
+} from './formatters.js'
 import {
   defaultTrainingGoals,
   hasEntryGoalHit,
@@ -432,8 +441,44 @@ const getDefaultUserPreferences = (): UserPreferences => ({
   runningTrendRange: 'all',
   showOnlyGoalRows: false,
   logStartDate: '',
-  logEndDate: '',
+  logEndDate: today(),
 })
+
+const getFirstEntryDate = (sourceEntries: TrainingEntry[]) =>
+  sourceEntries.reduce<string>(
+    (firstDate, entry) =>
+      firstDate === '' || entry.date < firstDate ? entry.date : firstDate,
+    '',
+  )
+
+const getLogSearchText = (
+  entry: TrainingEntry,
+  sourceExerciseTypes: ExerciseType[],
+) => {
+  const distanceTimeExercises = sourceExerciseTypes.filter(
+    (exercise) => exercise.kind === 'distanceTime',
+  )
+  const countExercises = getNonRunningExerciseTypes(sourceExerciseTypes).filter(
+    (exercise) => exercise.kind !== 'distanceTime',
+  )
+  const values = [
+    entry.date,
+    formatDate(entry.date),
+    entry.notes ?? '',
+    ...distanceTimeExercises.flatMap((exercise) => [
+      exercise.label,
+      formatDistanceTimeDistance(entry, exercise),
+      formatDistanceTimeTime(entry, exercise),
+      formatDistanceTimePace(entry, exercise),
+    ]),
+    ...countExercises.flatMap((exercise) => [
+      exercise.label,
+      formatExerciseDisplayValue(entry, exercise),
+    ]),
+  ]
+
+  return values.join(' ').toLowerCase()
+}
 
 const getStoredUserPreferences = (): UserPreferences => {
   const defaultPreferences = getDefaultUserPreferences()
@@ -540,6 +585,7 @@ const focusSiblingControl = (
 function App() {
   const {
     entries,
+    entriesReady,
     loadError,
     saveStatus,
     saveEntries,
@@ -584,7 +630,7 @@ function App() {
   )
   const [logStartDate, setLogStartDate] = useState(userPreferences.logStartDate)
   const [logEndDate, setLogEndDate] = useState(userPreferences.logEndDate)
-  const [logNoteSearch, setLogNoteSearch] = useState('')
+  const [logSearch, setLogSearch] = useState('')
   const [logExerciseFilter, setLogExerciseFilter] = useState('')
   const [chartRange, setChartRange] = useState<ChartRange>(
     userPreferences.chartRange,
@@ -613,10 +659,12 @@ function App() {
   const [adminOpen, setAdminOpen] = useState(false)
   const [adminInitialTab, setAdminInitialTab] =
     useState<AdminSettingsTab>('preferences')
+  const [settingsReady, setSettingsReady] = useState(false)
   const importInputRef = useRef<HTMLInputElement | null>(null)
   const logRowRefs = useRef<Record<string, HTMLTableRowElement | null>>({})
   const highlightTimeoutRef = useRef<number | null>(null)
   const settingsLoadAttemptedRef = useRef(false)
+  const logDateDefaultsAppliedRef = useRef(false)
   const [highlightedLogDate, setHighlightedLogDate] = useState<string | null>(null)
 
   const applyTrainingSettings = useCallback(
@@ -802,6 +850,8 @@ function App() {
         )
       } catch {
         // Keep localStorage/default settings when file-backed settings are absent.
+      } finally {
+        setSettingsReady(true)
       }
     }
 
@@ -818,6 +868,42 @@ function App() {
     document.documentElement.dataset.theme = theme
     window.localStorage.setItem(themeStorageKey, theme)
   }, [theme])
+
+  useEffect(() => {
+    if (!settingsReady || !entriesReady || logDateDefaultsAppliedRef.current) {
+      return
+    }
+
+    const firstEntryDate = getFirstEntryDate(entries)
+    const defaultEndDate = today()
+
+    if (!firstEntryDate && logEndDate) {
+      logDateDefaultsAppliedRef.current = true
+      return
+    }
+
+    logDateDefaultsAppliedRef.current = true
+
+    const defaultLogDateTimeout = window.setTimeout(() => {
+      if (!logStartDate && firstEntryDate) {
+        setLogStartDate(firstEntryDate)
+      }
+
+      if (!logEndDate) {
+        setLogEndDate(defaultEndDate)
+      }
+
+      if ((!logStartDate && firstEntryDate) || !logEndDate) {
+        setUserPreferences((current) => ({
+          ...current,
+          logStartDate: current.logStartDate || firstEntryDate,
+          logEndDate: current.logEndDate || defaultEndDate,
+        }))
+      }
+    }, 0)
+
+    return () => window.clearTimeout(defaultLogDateTimeout)
+  }, [entries, entriesReady, logEndDate, logStartDate, settingsReady])
 
   useEffect(
     () => () => {
@@ -836,10 +922,12 @@ function App() {
       }),
     [entries],
   )
+  const defaultLogStartDate = useMemo(() => getFirstEntryDate(entries), [entries])
+  const defaultLogEndDate = today()
 
   const visibleLogEntries = useMemo(
     () => {
-      const normalizedNoteSearch = logNoteSearch.trim().toLowerCase()
+      const normalizedLogSearch = logSearch.trim().toLowerCase()
       const selectedFilterExercise = configuredExerciseTypes.find(
         (exercise) => exercise.key === logExerciseFilter,
       )
@@ -853,17 +941,19 @@ function App() {
             hasEntryGoalHit(entry, configuredExerciseTypes, goalSettings),
           )
         : dateFilteredEntries
-      const noteFilteredEntries = normalizedNoteSearch
+      const searchFilteredEntries = normalizedLogSearch
         ? rowFilteredEntries.filter((entry) =>
-            (entry.notes ?? '').toLowerCase().includes(normalizedNoteSearch),
+            getLogSearchText(entry, configuredExerciseTypes).includes(
+              normalizedLogSearch,
+            ),
           )
         : rowFilteredEntries
 
       if (!selectedFilterExercise) {
-        return noteFilteredEntries
+        return searchFilteredEntries
       }
 
-      return noteFilteredEntries.filter((entry) =>
+      return searchFilteredEntries.filter((entry) =>
         selectedFilterExercise.kind === 'distanceTime'
           ? getDistanceTimeActivityValue(entry, selectedFilterExercise) !==
             undefined
@@ -875,7 +965,7 @@ function App() {
       goalSettings,
       logEndDate,
       logExerciseFilter,
-      logNoteSearch,
+      logSearch,
       logStartDate,
       showOnlyGoalRows,
       sortedEntries,
@@ -1020,6 +1110,16 @@ function App() {
     setAdminOpen(true)
   }
 
+  const updateLogStartDate = (date: string) => {
+    logDateDefaultsAppliedRef.current = true
+    setLogStartDate(date)
+  }
+
+  const updateLogEndDate = (date: string) => {
+    logDateDefaultsAppliedRef.current = true
+    setLogEndDate(date)
+  }
+
   const startEdit = (entry: TrainingEntry) => {
     prepareEdit(entry)
     openEdit(entry.id)
@@ -1154,15 +1254,17 @@ function App() {
         goalSettings={goalSettings}
         logStartDate={logStartDate}
         logEndDate={logEndDate}
-        logNoteSearch={logNoteSearch}
+        defaultLogStartDate={defaultLogStartDate}
+        defaultLogEndDate={defaultLogEndDate}
+        logSearch={logSearch}
         logExerciseFilter={logExerciseFilter}
         highlightedLogDate={highlightedLogDate}
         logRowRefs={logRowRefs}
         focusSiblingControl={focusSiblingControl}
         setShowOnlyGoalRows={setShowOnlyGoalRows}
-        setLogStartDate={setLogStartDate}
-        setLogEndDate={setLogEndDate}
-        setLogNoteSearch={setLogNoteSearch}
+        setLogStartDate={updateLogStartDate}
+        setLogEndDate={updateLogEndDate}
+        setLogSearch={setLogSearch}
         setLogExerciseFilter={setLogExerciseFilter}
         openGoalSettings={() => startAdmin('goals')}
         startEdit={startEdit}

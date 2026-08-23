@@ -15,6 +15,7 @@ export function useEntries() {
   const [entries, setEntries] = useState<TrainingEntry[]>([])
   const [loadError, setLoadError] = useState('')
   const [saveStatus, setSaveStatus] = useState<SaveStatus>(null)
+  const [entriesReady, setEntriesReady] = useState(false)
   const saveStatusTimeoutRef = useRef<number | null>(null)
 
   useEffect(() => {
@@ -36,6 +37,8 @@ export function useEntries() {
         setLoadError('')
       } catch {
         setLoadError('Could not load data/training-log.json.')
+      } finally {
+        setEntriesReady(true)
       }
     }
 
@@ -104,6 +107,7 @@ export function useEntries() {
 
   return {
     entries,
+    entriesReady,
     loadError,
     saveStatus,
     saveEntries,
