@@ -978,13 +978,16 @@ function App() {
 
   const toggleMetric = (metricKey: string) => {
     setVisibleMetricPreferences((current) => {
-      const visibleCount = Object.values(current).filter(Boolean).length
+      const visibleCount = chartMetrics.filter(
+        (metric) => current[metric.key] ?? true,
+      ).length
+      const isVisible = current[metricKey] ?? true
 
-      if (current[metricKey] && visibleCount === 1) {
+      if (isVisible && visibleCount === 1) {
         return current
       }
 
-      return { ...current, [metricKey]: !current[metricKey] }
+      return { ...current, [metricKey]: !isVisible }
     })
     setSelectedStatDate(null)
   }

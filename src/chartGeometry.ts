@@ -4,6 +4,7 @@ import {
   getExerciseValue,
   getMonthStart,
   getWeekStart,
+  isRunningExercise,
 } from './trainingData.js'
 import type {
   ChartAggregation,
@@ -63,28 +64,34 @@ const getExerciseMetricColor = (index: number) =>
 
 export const buildChartMetrics = (
   sourceExerciseTypes = exerciseTypes,
-): ChartMetric[] => [
-  {
-    key: 'distance',
-    label: 'Distance',
-    unit: 'km',
-    className: 'distance',
-    type: 'distance',
-  },
-  ...getNonRunningExerciseTypes(sourceExerciseTypes).map((exercise, index) => ({
-    key: exercise.key,
-    label: exercise.label,
-    unit:
-      exercise.kind === 'distanceTime'
-        ? 'km'
-        : exercise.kind === 'weightedSets'
-          ? 'kg'
-          : '',
-    className: 'exercise-metric',
-    color: getExerciseMetricColor(index),
-    type: 'exercise' as const,
-  })),
-]
+): ChartMetric[] => {
+  const runningExercise = sourceExerciseTypes.find(
+    (exercise) => isRunningExercise(exercise) && exercise.kind === 'distanceTime',
+  )
+
+  return [
+    {
+      key: 'distance',
+      label: runningExercise?.label ?? 'Running',
+      unit: 'km',
+      className: 'distance',
+      type: 'distance',
+    },
+    ...getNonRunningExerciseTypes(sourceExerciseTypes).map((exercise, index) => ({
+      key: exercise.key,
+      label: exercise.label,
+      unit:
+        exercise.kind === 'distanceTime'
+          ? 'km'
+          : exercise.kind === 'weightedSets'
+            ? 'kg'
+            : '',
+      className: 'exercise-metric',
+      color: getExerciseMetricColor(index),
+      type: 'exercise' as const,
+    })),
+  ]
+}
 
 export const chartMetrics: ChartMetric[] = buildChartMetrics()
 

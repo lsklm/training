@@ -367,6 +367,38 @@ test('charts highlight the focused day', async () => {
   )
 })
 
+test('summary chart labels and toggles running like other exercise metrics', async () => {
+  const user = userEvent.setup()
+
+  await renderApp([
+    {
+      id: 'run',
+      date: '2026-08-13',
+      running: { distanceKm: 3.2, time: '14:42' },
+      exercises: { pushUps: { total: 70, sets: [70] } },
+    },
+  ])
+
+  const summaryCard = document.querySelector('.summary-stats-card')
+  assert.ok(summaryCard instanceof HTMLElement)
+
+  const runningLegendButton = within(summaryCard).getByRole('button', {
+    name: /^Running$/i,
+  })
+
+  assert.equal(
+    within(summaryCard).queryByRole('button', { name: /^Distance$/i }),
+    null,
+  )
+  assert.equal(runningLegendButton.getAttribute('aria-pressed'), 'true')
+  assert.ok(summaryCard.querySelector('.stats-chart g.distance'))
+
+  await user.click(runningLegendButton)
+
+  assert.equal(runningLegendButton.getAttribute('aria-pressed'), 'false')
+  assert.equal(summaryCard.querySelector('.stats-chart g.distance'), null)
+})
+
 test('component flow exports the current log as a versioned JSON backup', async () => {
   const user = userEvent.setup()
   const initialEntries: TrainingEntry[] = [
