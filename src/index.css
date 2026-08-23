@@ -13,6 +13,8 @@
     linear-gradient(145deg, #ffffff 0%, #f0f4fb 45%, #dfe8f5 100%);
   --light-border: #dbe3ee;
   --light-field-bg: #ffffff;
+  --light-field-surface: #f8fbff;
+  --light-field-border: #b9c7da;
   --light-card-bg: #ffffff;
   --light-entry-card-bg: #ffffff;
   --light-chip-bg: #f1f5f9;
@@ -44,6 +46,8 @@
     linear-gradient(145deg, #111f42 0%, #0d152b 48%, #030713 100%);
   --dark-border: #334155;
   --dark-field-bg: #172033;
+  --dark-field-surface: #0f172a;
+  --dark-field-border: #475569;
   --dark-card-bg: #172033;
   --dark-entry-card-bg: #172033;
   --dark-chip-bg: #1e293b;
@@ -82,6 +86,8 @@
   --page-bg: var(--light-page-bg);
   --border: var(--light-border);
   --field-bg: var(--light-field-bg);
+  --field-surface: var(--light-field-surface);
+  --field-border: var(--light-field-border);
   --card-bg: var(--light-card-bg);
   --entry-card-bg: var(--light-entry-card-bg);
   --chip-bg: var(--light-chip-bg);
@@ -109,6 +115,8 @@
     --page-bg: var(--dark-page-bg);
     --border: var(--dark-border);
     --field-bg: var(--dark-field-bg);
+    --field-surface: var(--dark-field-surface);
+    --field-border: var(--dark-field-border);
     --card-bg: var(--dark-card-bg);
     --entry-card-bg: var(--dark-entry-card-bg);
     --chip-bg: var(--dark-chip-bg);
@@ -136,6 +144,8 @@
   --page-bg: var(--dark-page-bg);
   --border: var(--dark-border);
   --field-bg: var(--dark-field-bg);
+  --field-surface: var(--dark-field-surface);
+  --field-border: var(--dark-field-border);
   --card-bg: var(--dark-card-bg);
   --entry-card-bg: var(--dark-entry-card-bg);
   --chip-bg: var(--dark-chip-bg);

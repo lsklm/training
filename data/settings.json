@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
   "userPreferences": {
-    "theme": "dark",
+    "theme": "light",
     "personalBestMode": "set",
     "chartRange": 7,
     "chartAggregation": "day",
     "runningTrendRange": "all",
     "showOnlyGoalRows": false,
-    "logStartDate": "",
-    "logEndDate": ""
+    "logStartDate": "2023-01-14",
+    "logEndDate": "2026-08-23"
   },
   "exerciseTypes": [
     {
