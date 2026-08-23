@@ -434,17 +434,22 @@ test('parses comma-delimited weighted imports with blank date header', () => {
   }
 })
 
-test('updates stale set exercise type when CSV values are weighted', () => {
+test('keeps configured CSV set exercises and discovers separate weighted columns', () => {
   exerciseTypes.splice(0, exerciseTypes.length, {
-    key: 'benchPress',
-    label: 'Bench Press',
+    key: 'dips',
+    label: 'Dips',
     kind: 'sets',
   })
   let changedExerciseTypes: ExerciseType[] = []
 
   try {
     const entries = parseCsvEntries(
-      [',Bench Press', '2.01.2025,10*60+10*80+7*80+4*80'].join('\n'),
+      [
+        '\tDips\tDeadlift\tNotes',
+        '2.01.2025\t34\t5*70+5*110+5*110\t',
+        '5.01.2025\t12+12+12\t\t',
+        '6.01.2025\t3*10\t\t',
+      ].join('\n'),
       {
         onExerciseTypesChanged: (nextExerciseTypes) => {
           changedExerciseTypes = nextExerciseTypes
@@ -453,21 +458,34 @@ test('updates stale set exercise type when CSV values are weighted', () => {
     )
 
     assert.deepEqual(changedExerciseTypes, [
-      { key: 'benchPress', label: 'Bench Press', kind: 'weightedSets' },
+      { key: 'dips', label: 'Dips', kind: 'sets' },
+      { key: 'deadlift', label: 'Deadlift', kind: 'weightedSets' },
     ])
     assert.deepEqual(entries.map(comparableEntry), [
       {
         date: '2025-01-02',
         exercises: {
-          benchPress: {
-            total: 31,
+          dips: { total: 34 },
+          deadlift: {
+            total: 15,
             sets: [
-              { reps: 10, weight: 60 },
-              { reps: 10, weight: 80 },
-              { reps: 7, weight: 80 },
-              { reps: 4, weight: 80 },
+              { reps: 5, weight: 70 },
+              { reps: 5, weight: 110 },
+              { reps: 5, weight: 110 },
             ],
           },
+        },
+      },
+      {
+        date: '2025-01-05',
+        exercises: {
+          dips: { total: 36, sets: [12, 12, 12] },
+        },
+      },
+      {
+        date: '2025-01-06',
+        exercises: {
+          dips: { total: 30, sets: [10, 10, 10] },
         },
       },
     ])

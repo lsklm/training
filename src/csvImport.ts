@@ -145,7 +145,7 @@ const inferExerciseKind = (values: string[]): ExerciseKind => {
   if (
     values.some(
       (value) =>
-        /[()*+]/.test(value) &&
+        /[()*]/.test(value) &&
         typeof parseExerciseInput(value, 'weightedSets') !== 'string',
     )
   ) {
@@ -209,25 +209,76 @@ const discoverExerciseTypes = (
   })
 }
 
-const getColumnValues = (rows: string[][], columnIndex: number) =>
-  rows.map((row) => (row[columnIndex] ?? '').trim()).filter((value) => value !== '')
+const parseCsvSetsValue = (rawExerciseValue: string) => {
+  const count = parseCsvNumber(rawExerciseValue)
 
-const inferExerciseKindForValues = (
-  currentKind: ExerciseKind,
-  values: string[],
-) => {
-  const inferredKind = inferExerciseKind(values)
-
-  if (currentKind === 'sets' && inferredKind !== 'sets') {
-    return inferredKind
+  if (count !== null && Number.isInteger(count) && count >= 0) {
+    return { total: count }
   }
 
-  return currentKind
+  const parts = rawExerciseValue
+    .split(/[+,]/)
+    .map((part) => part.trim())
+    .filter(Boolean)
+  let hasInvalidSetPart = false
+  const sets = parts.flatMap<number>((part) => {
+    const repeatedSetMatch = /^(\d+)\s*\*\s*(\d+)$/.exec(part)
+
+    if (!repeatedSetMatch) {
+      const parsedSet = Number(part)
+
+      if (Number.isInteger(parsedSet) && parsedSet >= 0) {
+        return [parsedSet]
+      }
+
+      hasInvalidSetPart = true
+      return []
+    }
+
+    const first = Number(repeatedSetMatch[1])
+    const second = Number(repeatedSetMatch[2])
+    const setCount = Math.min(first, second)
+    const reps = Math.max(first, second)
+
+    if (setCount > 0 && setCount <= 20) {
+      return Array.from({ length: setCount }, () => reps)
+    }
+
+    hasInvalidSetPart = true
+    return []
+  })
+
+  if (hasInvalidSetPart || sets.length === 0) {
+    return 'Exercise counts and sets must be whole numbers.'
+  }
+
+  return {
+    total: sets.reduce((total, set) => total + set, 0),
+    sets,
+  }
+}
+
+const parseCsvExerciseValue = (
+  rawExerciseValue: string,
+  exercise: ExerciseType,
+) => {
+  if (exercise.kind === 'sets') {
+    return parseCsvSetsValue(rawExerciseValue)
+  }
+
+  const count = parseCsvNumber(rawExerciseValue)
+
+  if (count !== null && Number.isInteger(count) && count >= 0) {
+    return { total: count }
+  }
+
+  return parseExerciseInput(rawExerciseValue, exercise.kind)
 }
 
 export const parseCsvEntries = (
   csvText: string,
   options?: {
+    sourceExerciseTypes?: ExerciseType[]
     onExerciseTypesDiscovered?: (discoveredExerciseTypes: ExerciseType[]) => void
     onExerciseTypesChanged?: (nextExerciseTypes: ExerciseType[]) => void
   },
@@ -250,34 +301,18 @@ export const parseCsvEntries = (
   const distanceIndex = getColumnIndex(['run km', 'run distance', 'distance'])
   const timeIndex = getColumnIndex(['time', 'run time'])
   const notesIndex = getColumnIndex(['notes', 'note'])
-  const discoveredExerciseTypes = discoverExerciseTypes(headers, rows, exerciseTypes)
-  const sourceExerciseTypes = [...exerciseTypes, ...discoveredExerciseTypes].map(
-    (exercise) => {
-      const exerciseIndex = getColumnIndex([exercise.label, exercise.key])
-
-      if (exerciseIndex === undefined) {
-        return exercise
-      }
-
-      return {
-        ...exercise,
-        kind: inferExerciseKindForValues(
-          exercise.kind,
-          getColumnValues(rows, exerciseIndex),
-        ),
-      }
-    },
+  const baseExerciseTypes = options?.sourceExerciseTypes ?? exerciseTypes
+  const discoveredExerciseTypes = discoverExerciseTypes(
+    headers,
+    rows,
+    baseExerciseTypes,
   )
+  const sourceExerciseTypes = [...baseExerciseTypes, ...discoveredExerciseTypes]
 
   if (discoveredExerciseTypes.length > 0) {
     options?.onExerciseTypesDiscovered?.(discoveredExerciseTypes)
   }
-  if (
-    discoveredExerciseTypes.length > 0 ||
-    sourceExerciseTypes.some(
-      (exercise, index) => exercise.kind !== exerciseTypes[index]?.kind,
-    )
-  ) {
+  if (discoveredExerciseTypes.length > 0) {
     options?.onExerciseTypesChanged?.(sourceExerciseTypes)
   }
 
@@ -332,12 +367,7 @@ export const parseCsvEntries = (
           return []
         }
 
-        const count =
-          exercise.kind === 'sets' ? parseCsvNumber(rawExerciseValue) : null
-        const parsedExercise =
-          count !== null && Number.isInteger(count) && count >= 0
-            ? { total: count }
-            : parseExerciseInput(rawExerciseValue, exercise.kind)
+        const parsedExercise = parseCsvExerciseValue(rawExerciseValue, exercise)
 
         if (typeof parsedExercise === 'string') {
           throw new Error(`${entryLabel} ${exercise.label}: ${parsedExercise}`)

@@ -227,17 +227,16 @@ export function LogSection({
               <thead>
                 <tr>
                   <th scope="col">Date</th>
-                  {distanceTimeExercises.flatMap((exercise) => [
-                    <th className="numeric" key={`${exercise.key}-distance`} scope="col">
-                      {exercise.label} distance
-                    </th>,
-                    <th className="numeric" key={`${exercise.key}-time`} scope="col">
-                      {exercise.label} time
-                    </th>,
-                    <th className="numeric" key={`${exercise.key}-pace`} scope="col">
-                      {exercise.label} pace
-                    </th>,
-                  ])}
+                  {distanceTimeExercises.map((exercise) => (
+                    <th
+                      className="numeric distance-time-group-header"
+                      colSpan={3}
+                      key={exercise.key}
+                      scope="colgroup"
+                    >
+                      {exercise.label}
+                    </th>
+                  ))}
                   {countExercises.map((exercise) => (
                     <th className="numeric" key={exercise.key} scope="col">
                       {exercise.label}
@@ -245,6 +244,54 @@ export function LogSection({
                   ))}
                   <th scope="col">Notes</th>
                   <th className="actions-column" scope="col">Actions</th>
+                </tr>
+                <tr>
+                  <th
+                    aria-hidden="true"
+                    className="metric-spacer-header"
+                    scope="col"
+                  />
+                  {distanceTimeExercises.flatMap((exercise) => [
+                    <th
+                      className="numeric distance-time-metric-header"
+                      key={`${exercise.key}-distance`}
+                      scope="col"
+                    >
+                      Distance
+                    </th>,
+                    <th
+                      className="numeric distance-time-metric-header"
+                      key={`${exercise.key}-time`}
+                      scope="col"
+                    >
+                      Time
+                    </th>,
+                    <th
+                      className="numeric distance-time-metric-header"
+                      key={`${exercise.key}-pace`}
+                      scope="col"
+                    >
+                      Pace
+                    </th>,
+                  ])}
+                  {countExercises.map((exercise) => (
+                    <th
+                      aria-hidden="true"
+                      className="metric-spacer-header"
+                      key={`${exercise.key}-metric-spacer`}
+                      scope="col"
+                    />
+                  ))}
+                  <th
+                    aria-hidden="true"
+                    className="metric-spacer-header"
+                    scope="col"
+                  />
+                  <th
+                    aria-hidden="true"
+                    className="actions-column metric-spacer-header"
+                    scope="col"
+                  />
                 </tr>
               </thead>
               <tbody>
@@ -273,7 +320,7 @@ export function LogSection({
 
                         return [
                           <td
-                            className={`numeric${details ? ' has-multiple-sets' : ''}${isGoalHit ? ' goal-hit' : ''}`}
+                            className={`numeric distance-time-metric-cell distance-time-distance-cell${details ? ' has-multiple-sets' : ''}${isGoalHit ? ' goal-hit' : ''}`}
                             key={`${exercise.key}-distance`}
                           >
                             {formatDistanceTimeDistance(entry, exercise) ? (
@@ -295,13 +342,13 @@ export function LogSection({
                             )}
                           </td>,
                           <td
-                            className={`numeric${isGoalHit ? ' goal-hit' : ''}`}
+                            className={`numeric distance-time-metric-cell distance-time-time-cell${isGoalHit ? ' goal-hit' : ''}`}
                             key={`${exercise.key}-time`}
                           >
                             {formatDistanceTimeTime(entry, exercise)}
                           </td>,
                           <td
-                            className={`numeric${isGoalHit ? ' goal-hit' : ''}`}
+                            className={`numeric distance-time-metric-cell distance-time-pace-cell${isGoalHit ? ' goal-hit' : ''}`}
                             key={`${exercise.key}-pace`}
                           >
                             {formatDistanceTimePace(entry, exercise)}

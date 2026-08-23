@@ -88,11 +88,31 @@ export function SummaryPanels({
             onClick={() => scrollToLogDate(best.date)}
           >
             <h3>{best.label}</h3>
-            <p>{best.value}</p>
-            {best.date ? (
-              <time dateTime={best.date}>{formatDate(best.date)}</time>
+            {best.items ? (
+              <dl className="personal-best-details">
+                {best.items.map((item) => (
+                  <div key={item.label}>
+                    <dt>{item.label}</dt>
+                    <dd>
+                      <strong>{item.value}</strong>
+                      {item.date ? (
+                        <time dateTime={item.date}>{formatDate(item.date)}</time>
+                      ) : (
+                        <span>No record yet</span>
+                      )}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
             ) : (
-              <span>No record yet</span>
+              <>
+                <p>{best.value}</p>
+                {best.date ? (
+                  <time dateTime={best.date}>{formatDate(best.date)}</time>
+                ) : (
+                  <span>No record yet</span>
+                )}
+              </>
             )}
           </button>
         ))}

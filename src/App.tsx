@@ -286,7 +286,7 @@ const getPersonalBests = (
 
   const distanceTimeBests = sourceExerciseTypes
     .filter((exercise) => exercise.kind === 'distanceTime')
-    .flatMap((exercise) => {
+    .map((exercise) => {
       const bestDistanceEntry = dailyEntries.reduce<TrainingEntry | null>(
         (bestEntry, entry) => {
           const distanceTime = getDistanceTimeActivityValue(entry, exercise)
@@ -345,22 +345,26 @@ const getPersonalBests = (
         ? getDistanceTimeActivityValue(bestPaceEntry, exercise)
         : undefined
 
-      return [
-        {
-          label: `${exercise.label} distance`,
-          value: bestDistance
-            ? formatStatValue(bestDistance.distanceKm, 'km')
-            : '-',
-          date: bestDistanceEntry?.date ?? '',
-        },
-        {
-          label: `${exercise.label} pace`,
-          value: bestPace?.time
-            ? formatPace(bestPace.distanceKm, bestPace.time)
-            : '-',
-          date: bestPaceEntry?.date ?? '',
-        },
-      ]
+      return {
+        label: exercise.label,
+        date: bestDistanceEntry?.date ?? bestPaceEntry?.date ?? '',
+        items: [
+          {
+            label: 'Distance',
+            value: bestDistance
+              ? formatStatValue(bestDistance.distanceKm, 'km')
+              : '-',
+            date: bestDistanceEntry?.date ?? '',
+          },
+          {
+            label: 'Pace',
+            value: bestPace?.time
+              ? formatPace(bestPace.distanceKm, bestPace.time)
+              : '-',
+            date: bestPaceEntry?.date ?? '',
+          },
+        ],
+      }
     })
 
   const exerciseBests = getNonRunningExerciseTypes(sourceExerciseTypes)
@@ -759,6 +763,7 @@ function App() {
     setImportPreview,
     exportEntries,
     importEntries,
+    updateImportPreviewExerciseKind,
     confirmImport,
   } = useImportExport({
     entries,
@@ -1373,6 +1378,7 @@ function App() {
           importModalRef={importModalRef}
           importCancelButtonRef={importCancelButtonRef}
           cancelImport={closeImport}
+          updateImportPreviewExerciseKind={updateImportPreviewExerciseKind}
           confirmImport={confirmImport}
         />
       )}

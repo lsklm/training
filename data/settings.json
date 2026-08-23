@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "userPreferences": {
-    "theme": "light",
+    "theme": "dark",
     "personalBestMode": "set",
     "chartRange": 7,
     "chartAggregation": "day",
@@ -38,6 +38,18 @@
     {
       "key": "benchPress",
       "label": "Bench Press",
+      "kind": "weightedSets",
+      "showTrend": false
+    },
+    {
+      "key": "dips",
+      "label": "Dips",
+      "kind": "sets",
+      "showTrend": false
+    },
+    {
+      "key": "deadlift",
+      "label": "Deadlift",
       "kind": "weightedSets",
       "showTrend": false
     }

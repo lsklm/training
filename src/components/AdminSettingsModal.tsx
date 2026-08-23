@@ -137,6 +137,25 @@ export function AdminSettingsModal({
     setError('')
   }
 
+  const updateDraftExerciseKind = (
+    exerciseKey: string,
+    kind: ExerciseKind,
+  ) => {
+    setDraftExercises((current) =>
+      current.map((exercise) =>
+        exercise.key === exerciseKey
+          ? {
+              ...exercise,
+              kind,
+              showTrend:
+                kind === 'distanceTime' && exercise.showTrend === true,
+            }
+          : exercise,
+      ),
+    )
+    setError('')
+  }
+
   const addExercise = () => {
     const label = newExerciseLabel.trim()
 
@@ -579,10 +598,26 @@ export function AdminSettingsModal({
                         }
                       />
                     </label>
-                    <div className="admin-exercise-type">
+                    <label className="admin-exercise-type">
                       <span>Type</span>
-                      <strong>{exerciseKindLabels[exercise.kind]}</strong>
-                    </div>
+                      <select
+                        value={exercise.kind}
+                        onChange={(event) =>
+                          updateDraftExerciseKind(
+                            exercise.key,
+                            event.target.value as ExerciseKind,
+                          )
+                        }
+                      >
+                        {Object.entries(exerciseKindLabels).map(
+                          ([kind, label]) => (
+                            <option value={kind} key={kind}>
+                              {label}
+                            </option>
+                          ),
+                        )}
+                      </select>
+                    </label>
                     {exercise.kind === 'distanceTime' ? (
                       <label className="admin-trend-control">
                         <span>Trend</span>

@@ -104,6 +104,33 @@
   margin: 16px 0 12px;
 }
 
+.import-discovered-exercises {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0 0 12px;
+}
+
+.import-discovered-exercises label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.import-discovered-exercises span {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.import-discovered-exercises select {
+  width: 142px;
+  min-height: 34px;
+  border-radius: 999px;
+  padding: 5px 10px;
+  font-size: 12px;
+}
+
 .import-action {
   display: inline-flex;
   align-items: center;
@@ -165,10 +192,34 @@
   text-transform: uppercase;
 }
 
+.import-preview-table thead tr:nth-child(2) th {
+  top: 30px;
+}
+
+.import-preview-table th[rowspan='2'] {
+  vertical-align: bottom;
+}
+
 .import-preview-table th.numeric,
 .import-preview-table td.numeric {
   text-align: right;
   font-variant-numeric: tabular-nums;
+}
+
+.import-preview-table th.distance-time-group-header {
+  padding-inline: 8px;
+  text-align: center;
+}
+
+.import-preview-table th.distance-time-metric-header,
+.import-preview-table td.distance-time-metric-cell {
+  width: 70px;
+  min-width: 62px;
+  padding-inline: 8px;
+}
+
+.import-preview-table th.metric-spacer-header {
+  padding-block: 5px;
 }
 
 .import-preview-table .note-cell {
@@ -273,7 +324,7 @@
 
 .admin-tabs button.active {
   background: var(--accent);
-  color: var(--accent-contrast);
+  color: var(--button-text);
 }
 
 .admin-exercise-list {
@@ -316,30 +367,6 @@
   border-color: var(--danger);
   background: var(--field-bg);
   color: var(--danger);
-}
-
-.admin-exercise-type {
-  display: grid;
-  gap: 6px;
-}
-
-.admin-exercise-type span {
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.admin-exercise-type strong {
-  display: flex;
-  align-items: center;
-  min-height: 46px;
-  border: 1px solid var(--field-border);
-  border-radius: 8px;
-  background: var(--field-surface);
-  color: var(--text-h);
-  padding: 0 12px;
-  font-size: 14px;
-  font-weight: 700;
 }
 
 .admin-remove-button svg {

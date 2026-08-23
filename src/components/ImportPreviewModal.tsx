@@ -3,6 +3,7 @@ import {
   exerciseTypes,
   getExerciseSets,
   getNonRunningExerciseTypes,
+  type ExerciseKind,
 } from '../trainingData.js'
 import {
   formatDate,
@@ -25,7 +26,17 @@ type ImportPreviewModalProps = {
   importModalRef: MutableRefObject<HTMLElement | null>
   importCancelButtonRef: MutableRefObject<HTMLButtonElement | null>
   cancelImport: () => void
+  updateImportPreviewExerciseKind: (
+    exerciseKey: string,
+    kind: ExerciseKind,
+  ) => void
   confirmImport: () => void
+}
+
+const exerciseKindLabels: Record<ExerciseKind, string> = {
+  sets: 'Sets',
+  weightedSets: 'Sets + weight',
+  distanceTime: 'Distance + time',
 }
 
 export function ImportPreviewModal({
@@ -35,12 +46,17 @@ export function ImportPreviewModal({
   importModalRef,
   importCancelButtonRef,
   cancelImport,
+  updateImportPreviewExerciseKind,
   confirmImport,
 }: ImportPreviewModalProps) {
-  const distanceTimeExercises = exerciseTypes.filter(
+  const previewExerciseTypes = importPreview.exerciseTypes ?? exerciseTypes
+  const discoveredExercises = previewExerciseTypes.filter((exercise) =>
+    importPreview.discoveredExerciseKeys.includes(exercise.key),
+  )
+  const distanceTimeExercises = previewExerciseTypes.filter(
     (exercise) => exercise.kind === 'distanceTime',
   )
-  const countExercises = getNonRunningExerciseTypes(exerciseTypes).filter(
+  const countExercises = getNonRunningExerciseTypes(previewExerciseTypes).filter(
     (exercise) => exercise.kind !== 'distanceTime',
   )
 
@@ -77,29 +93,105 @@ export function ImportPreviewModal({
           </span>
         </div>
 
+        {discoveredExercises.length > 0 && (
+          <div
+            className="import-discovered-exercises"
+            aria-label="New exercise types"
+          >
+            {discoveredExercises.map((exercise) => (
+              <label key={exercise.key}>
+                <span>{exercise.label}</span>
+                <select
+                  aria-label={`${exercise.label} type`}
+                  value={exercise.kind}
+                  onChange={(event) =>
+                    updateImportPreviewExerciseKind(
+                      exercise.key,
+                      event.target.value as ExerciseKind,
+                    )
+                  }
+                >
+                  {Object.entries(exerciseKindLabels).map(([kind, label]) => (
+                    <option value={kind} key={kind}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ))}
+          </div>
+        )}
+
         <div className="import-preview-table-wrap">
           <table className="import-preview-table">
             <thead>
               <tr>
                 <th scope="col">Action</th>
                 <th scope="col">Date</th>
-                {distanceTimeExercises.flatMap((exercise) => [
-                  <th className="numeric" key={`${exercise.key}-distance`} scope="col">
-                    {exercise.label} distance
-                  </th>,
-                  <th className="numeric" key={`${exercise.key}-time`} scope="col">
-                    {exercise.label} time
-                  </th>,
-                  <th className="numeric" key={`${exercise.key}-pace`} scope="col">
-                    {exercise.label} pace
-                  </th>,
-                ])}
+                {distanceTimeExercises.map((exercise) => (
+                  <th
+                    className="numeric distance-time-group-header"
+                    colSpan={3}
+                    key={exercise.key}
+                    scope="colgroup"
+                  >
+                    {exercise.label}
+                  </th>
+                ))}
                 {countExercises.map((exercise) => (
                   <th className="numeric" key={exercise.key} scope="col">
                     {exercise.label}
                   </th>
                 ))}
                 <th scope="col">Notes</th>
+              </tr>
+              <tr>
+                <th
+                  aria-hidden="true"
+                  className="metric-spacer-header"
+                  scope="col"
+                />
+                <th
+                  aria-hidden="true"
+                  className="metric-spacer-header"
+                  scope="col"
+                />
+                {distanceTimeExercises.flatMap((exercise) => [
+                  <th
+                    className="numeric distance-time-metric-header"
+                    key={`${exercise.key}-distance`}
+                    scope="col"
+                  >
+                    Distance
+                  </th>,
+                  <th
+                    className="numeric distance-time-metric-header"
+                    key={`${exercise.key}-time`}
+                    scope="col"
+                  >
+                    Time
+                  </th>,
+                  <th
+                    className="numeric distance-time-metric-header"
+                    key={`${exercise.key}-pace`}
+                    scope="col"
+                  >
+                    Pace
+                  </th>,
+                ])}
+                {countExercises.map((exercise) => (
+                  <th
+                    aria-hidden="true"
+                    className="metric-spacer-header"
+                    key={`${exercise.key}-metric-spacer`}
+                    scope="col"
+                  />
+                ))}
+                <th
+                  aria-hidden="true"
+                  className="metric-spacer-header"
+                  scope="col"
+                />
               </tr>
             </thead>
             <tbody>
@@ -121,7 +213,7 @@ export function ImportPreviewModal({
 
                     return [
                       <td
-                        className={`numeric${details ? ' has-multiple-sets' : ''}`}
+                        className={`numeric distance-time-metric-cell${details ? ' has-multiple-sets' : ''}`}
                         key={`${exercise.key}-distance`}
                       >
                         {formatDistanceTimeDistance(row.entry, exercise) ? (
@@ -142,10 +234,16 @@ export function ImportPreviewModal({
                           ''
                         )}
                       </td>,
-                      <td className="numeric" key={`${exercise.key}-time`}>
+                      <td
+                        className="numeric distance-time-metric-cell"
+                        key={`${exercise.key}-time`}
+                      >
                         {formatDistanceTimeTime(row.entry, exercise)}
                       </td>,
-                      <td className="numeric" key={`${exercise.key}-pace`}>
+                      <td
+                        className="numeric distance-time-metric-cell"
+                        key={`${exercise.key}-pace`}
+                      >
                         {formatDistanceTimePace(row.entry, exercise)}
                       </td>,
                     ]

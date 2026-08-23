@@ -228,6 +228,114 @@ test('component flow previews CSV-shaped uploads without csv metadata', async ()
   assert.match(importDialog.textContent ?? '', /0:31:04/)
 })
 
+test('distance and time exercise headers group metrics under exercise name', async () => {
+  await renderApp([
+    {
+      id: 'run',
+      date: '2026-08-12',
+      running: { distanceKm: 2.8, time: '15:00' },
+    },
+  ])
+
+  const logTable = document.querySelector('.entry-table')
+  assert.ok(logTable instanceof HTMLElement)
+
+  assert.ok(within(logTable).getByRole('columnheader', { name: /^Running$/i }))
+  assert.ok(within(logTable).getByRole('columnheader', { name: /^Distance$/i }))
+  assert.ok(within(logTable).getByRole('columnheader', { name: /^Time$/i }))
+  assert.ok(within(logTable).getByRole('columnheader', { name: /^Pace$/i }))
+  assert.equal(
+    within(logTable).queryByRole('columnheader', {
+      name: /Running distance/i,
+    }),
+    null,
+  )
+})
+
+test('canceling CSV import preview does not save temporary exercise types', async () => {
+  const user = userEvent.setup()
+  window.localStorage.setItem(
+    'training-log:exercise-types',
+    JSON.stringify([{ key: 'dips', label: 'Dips', kind: 'sets' }]),
+  )
+  await renderApp()
+  const fileInput = document.querySelector<HTMLInputElement>('input[type="file"]')
+
+  assert.ok(fileInput)
+
+  const importFile = new File(
+    [
+      [
+        '\tDips\tDeadlift\tNotes',
+        '2.01.2025\t34\t5*70+5*110+5*110\t',
+        '5.01.2025\t12+12+12\t\t',
+      ].join('\n'),
+    ],
+    'training.tsv',
+    { type: 'text/plain' },
+  )
+
+  await user.upload(fileInput, importFile)
+
+  const importDialog = await screen.findByRole('dialog', {
+    name: /Preview Import/i,
+  })
+  assert.match(importDialog.textContent ?? '', /Dips/)
+  assert.match(importDialog.textContent ?? '', /Deadlift/)
+  assert.match(importDialog.textContent ?? '', /34/)
+  assert.match(importDialog.textContent ?? '', /36/)
+  assert.equal(within(importDialog).queryByLabelText(/Dips type/i), null)
+  assert.equal(
+    within(importDialog).getByLabelText<HTMLSelectElement>(/Deadlift type/i)
+      .value,
+    'weightedSets',
+  )
+
+  await user.click(within(importDialog).getByRole('button', { name: /Cancel/i }))
+
+  await waitFor(() => {
+    assert.equal(screen.queryByRole('dialog', { name: /Preview Import/i }), null)
+  })
+  assert.deepEqual(
+    JSON.parse(window.localStorage.getItem('training-log:exercise-types') ?? ''),
+    [{ key: 'dips', label: 'Dips', kind: 'sets' }],
+  )
+})
+
+test('CSV import preview can change newly discovered exercise types', async () => {
+  const user = userEvent.setup()
+  await renderApp()
+  const fileInput = document.querySelector<HTMLInputElement>('input[type="file"]')
+
+  assert.ok(fileInput)
+
+  const importFile = new File(
+    [['\tSteps\tNotes', '2.01.2025\t34\t'].join('\n')],
+    'training.tsv',
+    { type: 'text/plain' },
+  )
+
+  await user.upload(fileInput, importFile)
+
+  const importDialog = await screen.findByRole('dialog', {
+    name: /Preview Import/i,
+  })
+  const stepsType = within(importDialog).getByLabelText(/Steps type/i)
+
+  assert.equal((stepsType as HTMLSelectElement).value, 'sets')
+  assert.match(importDialog.textContent ?? '', /34/)
+
+  await user.selectOptions(stepsType, 'weightedSets')
+
+  assert.equal((stepsType as HTMLSelectElement).value, 'weightedSets')
+  await user.click(within(importDialog).getByRole('button', { name: /Import 1/i }))
+
+  assert.match(
+    window.localStorage.getItem('training-log:exercise-types') ?? '',
+    /"steps","label":"Steps","kind":"weightedSets"/,
+  )
+})
+
 test('distance and time exercises can drive the trend chart', async () => {
   window.localStorage.setItem(
     'training-log:exercise-types',
@@ -478,6 +586,35 @@ test('personal bests default to best set and can switch to best total', async ()
   await user.click(screen.getByRole('button', { name: /^Total$/i }))
 
   assert.match(pushUpsCard.textContent ?? '', /26/)
+})
+
+test('distance and time personal bests share one exercise card', async () => {
+  await renderApp([
+    {
+      id: 'best-distance',
+      date: '2026-08-12',
+      running: { distanceKm: 5, time: '30:00' },
+    },
+    {
+      id: 'best-pace',
+      date: '2026-08-13',
+      running: { distanceKm: 3, time: '15:00' },
+    },
+  ])
+
+  const personalBestsSection = document.querySelector('.personal-bests-panel')
+  assert.ok(personalBestsSection instanceof HTMLElement)
+
+  const runningCards = within(personalBestsSection).getAllByRole('button', {
+    name: /Running/i,
+  })
+  assert.equal(runningCards.length, 1)
+  assert.match(runningCards[0].textContent ?? '', /Distance/)
+  assert.match(runningCards[0].textContent ?? '', /5 km/)
+  assert.match(runningCards[0].textContent ?? '', /Pace/)
+  assert.match(runningCards[0].textContent ?? '', /5:00 \/km/)
+  assert.doesNotMatch(personalBestsSection.textContent ?? '', /Running distance/i)
+  assert.doesNotMatch(personalBestsSection.textContent ?? '', /Running pace/i)
 })
 
 test('settings can save user preference defaults', async () => {
@@ -986,7 +1123,7 @@ test('admin can add, edit, and remove exercise fields', async () => {
   )
 })
 
-test('admin displays existing exercise type as read-only text', async () => {
+test('admin can update an existing exercise type', async () => {
   const user = userEvent.setup()
   await renderApp()
 
@@ -998,8 +1135,25 @@ test('admin displays existing exercise type as read-only text', async () => {
   const runningRow = runningLabel.closest('.admin-exercise-row')
 
   assert.ok(runningRow instanceof HTMLElement)
-  assert.match(runningRow.textContent ?? '', /Distance \+ time/)
-  assert.equal(within(runningRow).queryByRole('combobox'), null)
+  assert.equal(
+    within(runningRow).getByLabelText<HTMLSelectElement>(/^Type$/i).value,
+    'distanceTime',
+  )
+
+  const pushUpsLabel = within(adminDialog).getByDisplayValue('Push-ups')
+  const pushUpsRow = pushUpsLabel.closest('.admin-exercise-row')
+
+  assert.ok(pushUpsRow instanceof HTMLElement)
+  await user.selectOptions(
+    within(pushUpsRow).getByLabelText(/^Type$/i),
+    'weightedSets',
+  )
+  await user.click(within(adminDialog).getByRole('button', { name: /Save/i }))
+
+  assert.match(
+    window.localStorage.getItem('training-log:exercise-types') ?? '',
+    /"pushUps","label":"Push-ups","kind":"weightedSets"/,
+  )
 })
 
 test('admin can update exercise goal targets', async () => {

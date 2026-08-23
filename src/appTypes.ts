@@ -1,4 +1,4 @@
-import type { ImportPreviewRow } from './trainingData.js'
+import type { ExerciseType, ImportPreviewRow } from './trainingData.js'
 
 export type TrainingForm = {
   date: string
@@ -21,10 +21,17 @@ export type PeriodTotals = {
   exercises: Record<string, number>
 }
 
-export type PersonalBest = {
+export type PersonalBestItem = {
   label: string
   value: string
   date: string
+}
+
+export type PersonalBest = {
+  label: string
+  value?: string
+  date: string
+  items?: PersonalBestItem[]
 }
 
 export type GoalSettings = {
@@ -75,6 +82,9 @@ export type SaveEntriesOptions = {
 export type ImportPreview = {
   fileName: string
   rows: ImportPreviewRow[]
+  exerciseTypes: ExerciseType[] | null
+  sourceText: string | null
+  discoveredExerciseKeys: string[]
 }
 
 export type ImportPreviewCounts = {

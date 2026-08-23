@@ -7,7 +7,7 @@ import {
   parseCsvEntries,
   validateTrainingLogFile,
 } from './trainingData.js'
-import type { ExerciseType, TrainingEntry } from './trainingData.js'
+import type { ExerciseKind, ExerciseType, TrainingEntry } from './trainingData.js'
 import type {
   ImportPreview,
   ImportPreviewCounts,
@@ -34,7 +34,14 @@ const emptyImportPreviewCounts = (): ImportPreviewCounts => ({
 })
 
 const looksLikeCsv = (fileName: string, fileType: string, fileText: string) => {
-  if (fileName.toLowerCase().endsWith('.csv') || fileType === 'text/csv') {
+  const lowerFileName = fileName.toLowerCase()
+
+  if (
+    lowerFileName.endsWith('.csv') ||
+    lowerFileName.endsWith('.tsv') ||
+    fileType === 'text/csv' ||
+    fileType === 'text/tab-separated-values'
+  ) {
     return true
   }
 
@@ -48,7 +55,11 @@ const looksLikeCsv = (fileName: string, fileType: string, fileText: string) => {
     .split(/\r?\n/)
     .find((line) => line.trim() !== '')
 
-  return Boolean(firstNonEmptyLine?.includes(',') || firstNonEmptyLine?.includes(';'))
+  return Boolean(
+    firstNonEmptyLine?.includes(',') ||
+      firstNonEmptyLine?.includes(';') ||
+      firstNonEmptyLine?.includes('\t'),
+  )
 }
 
 export function useImportExport({
@@ -99,9 +110,14 @@ export function useImportExport({
     try {
       const fileText = await file.text()
       let nextExerciseTypes: ExerciseType[] | null = null
+      let discoveredExerciseTypes: ExerciseType[] = []
+      const isCsvImport = looksLikeCsv(file.name, file.type, fileText)
       const importedEntries =
-        looksLikeCsv(file.name, file.type, fileText)
+        isCsvImport
           ? parseCsvEntries(fileText, {
+              onExerciseTypesDiscovered: (discoveredTypes) => {
+                discoveredExerciseTypes = discoveredTypes
+              },
               onExerciseTypesChanged: (changedExerciseTypes) => {
                 nextExerciseTypes = changedExerciseTypes
               },
@@ -116,13 +132,14 @@ export function useImportExport({
         return
       }
 
-      if (nextExerciseTypes) {
-        saveExerciseTypes(nextExerciseTypes)
-      }
-
       setImportPreview({
         fileName: file.name,
         rows: buildImportPreviewRows(entries, importedEntries),
+        exerciseTypes: nextExerciseTypes,
+        sourceText: isCsvImport ? fileText : null,
+        discoveredExerciseKeys: discoveredExerciseTypes.map(
+          (exercise) => exercise.key,
+        ),
       })
     } catch (importError) {
       setSaveStatus({
@@ -131,6 +148,46 @@ export function useImportExport({
           importError instanceof Error
             ? importError.message
             : 'Could not import this JSON file.',
+      })
+    }
+  }
+
+  const updateImportPreviewExerciseKind = (
+    exerciseKey: string,
+    kind: ExerciseKind,
+  ) => {
+    if (!importPreview?.sourceText || !importPreview.exerciseTypes) {
+      return
+    }
+
+    const nextExerciseTypes = importPreview.exerciseTypes.map((exercise) =>
+      exercise.key === exerciseKey
+        ? {
+            ...exercise,
+            kind,
+            showTrend:
+              kind === 'distanceTime' && exercise.showTrend === true,
+          }
+        : exercise,
+    )
+
+    try {
+      const importedEntries = parseCsvEntries(importPreview.sourceText, {
+        sourceExerciseTypes: nextExerciseTypes,
+      })
+
+      setImportPreview({
+        ...importPreview,
+        rows: buildImportPreviewRows(entries, importedEntries),
+        exerciseTypes: nextExerciseTypes,
+      })
+    } catch (importError) {
+      setSaveStatus({
+        type: 'error',
+        message:
+          importError instanceof Error
+            ? importError.message
+            : 'Could not parse this CSV file with that exercise type.',
       })
     }
   }
@@ -156,6 +213,9 @@ export function useImportExport({
     void saveEntries([...entries, ...entriesToImport], {
       backupReason: 'import',
     })
+    if (importPreview.exerciseTypes) {
+      saveExerciseTypes(importPreview.exerciseTypes)
+    }
     setImportPreview(null)
   }
 
@@ -166,6 +226,7 @@ export function useImportExport({
     setImportPreview,
     exportEntries,
     importEntries,
+    updateImportPreviewExerciseKind,
     confirmImport,
   }
 }

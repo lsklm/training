@@ -49,7 +49,7 @@
   box-shadow: var(--shadow-sm);
   cursor: pointer;
   padding: 14px;
-  text-align: left;
+  text-align: center;
 }
 
 .personal-best-card:hover:not(:disabled) {
@@ -83,6 +83,38 @@
   font-weight: 850;
   margin: 0 0 5px;
   font-variant-numeric: tabular-nums;
+}
+
+.personal-best-details {
+  display: grid;
+  gap: 16px;
+  margin: 0;
+}
+
+.personal-best-details div {
+  display: grid;
+  gap: 5px;
+}
+
+.personal-best-details dt {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.personal-best-details dd {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  margin: 0;
+}
+
+.personal-best-details strong {
+  color: var(--text-h);
+  font-size: 20px;
+  font-weight: 850;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.05;
 }
 
 .personal-best-card time,

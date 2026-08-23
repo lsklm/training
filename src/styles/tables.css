@@ -6,7 +6,7 @@
 
 .entry-table {
   width: 100%;
-  min-width: max(840px, 100%);
+  min-width: max(760px, 100%);
   border-collapse: collapse;
   table-layout: auto;
 }
@@ -30,18 +30,26 @@
   text-transform: uppercase;
 }
 
+.entry-table thead tr:nth-child(2) th {
+  top: 31px;
+}
+
+.entry-table th[rowspan='2'] {
+  vertical-align: bottom;
+}
+
 .entry-table th:nth-child(1) {
-  width: 128px;
+  width: 112px;
 }
 
 .entry-table .actions-column {
-  width: 92px;
+  width: 76px;
   text-align: center;
 }
 
 .entry-table .note-cell {
-  min-width: 180px;
-  max-width: 260px;
+  min-width: 150px;
+  max-width: 240px;
   color: var(--muted);
   line-height: 1.35;
   white-space: pre-wrap;
@@ -78,6 +86,22 @@
 .entry-table td.numeric {
   text-align: right;
   font-variant-numeric: tabular-nums;
+}
+
+.entry-table th.distance-time-group-header {
+  padding-inline: 8px;
+  text-align: center;
+}
+
+.entry-table th.distance-time-metric-header,
+.entry-table td.distance-time-metric-cell {
+  width: 72px;
+  min-width: 64px;
+  padding-inline: 8px;
+}
+
+.entry-table th.metric-spacer-header {
+  padding-block: 5px;
 }
 
 .entry-table td.has-multiple-sets .exercise-total,
