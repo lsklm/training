@@ -47,8 +47,19 @@ export const chartAggregations: Array<{
   { label: 'Month', value: 'month' },
 ]
 
+const exerciseMetricColors = [
+  '#f59e0b',
+  '#dc2626',
+  '#16a34a',
+  '#db2777',
+  '#0891b2',
+  '#ea580c',
+  '#7c3aed',
+  '#65a30d',
+]
+
 const getExerciseMetricColor = (index: number) =>
-  `hsl(${Math.round((index * 137.508 + 198) % 360)} 72% 46%)`
+  exerciseMetricColors[index % exerciseMetricColors.length]
 
 export const buildChartMetrics = (
   sourceExerciseTypes = exerciseTypes,

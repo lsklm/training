@@ -274,12 +274,12 @@ test('running trend can be limited to one year', async () => {
   await renderApp([
     {
       id: 'old-run',
-      date: '2025-08-21',
+      date: '2025-08-22',
       running: { distanceKm: 5, time: '25:00' },
     },
     {
       id: 'year-run',
-      date: '2025-08-22',
+      date: '2025-08-23',
       running: { distanceKm: 6, time: '30:00' },
     },
     {
