@@ -1031,24 +1031,24 @@ function App() {
       buildRunningTrendData({
         entries: visibleLogEntries,
         includeEmptyRunningPeriods: false,
-        runningTrendAggregation,
+        runningTrendAggregation: 'day',
         runningTrendMetric: 'distance',
         runningTrendRange: 'all',
         trendExercise: selectedTrendExercise,
       }),
-    [runningTrendAggregation, selectedTrendExercise, visibleLogEntries],
+    [selectedTrendExercise, visibleLogEntries],
   )
   const filteredPaceTrendData = useMemo(
     () =>
       buildRunningTrendData({
         entries: visibleLogEntries,
         includeEmptyRunningPeriods: false,
-        runningTrendAggregation,
+        runningTrendAggregation: 'day',
         runningTrendMetric: 'pace',
         runningTrendRange: 'all',
         trendExercise: selectedTrendExercise,
       }),
-    [runningTrendAggregation, selectedTrendExercise, visibleLogEntries],
+    [selectedTrendExercise, visibleLogEntries],
   )
 
   const runningTrendData = useMemo(
@@ -1350,7 +1350,7 @@ function App() {
       {graphOpen && (
         <FilteredRunningGraphModal
           runningExerciseLabel={selectedTrendExercise.label}
-          runningTrendAggregation={runningTrendAggregation}
+          runningTrendAggregation="day"
           distanceTrend={filteredDistanceTrendData.runningTrend}
           distanceTargets={filteredDistanceTrendData.runningTrendTargets}
           hasDistanceData={filteredDistanceTrendData.hasRunningTrendMetricData}

@@ -913,6 +913,12 @@ test('filtered running graph modal uses current log filters', async () => {
       notes: 'Hill intervals',
     },
     {
+      id: 'filtered-run-two',
+      date: '2026-08-14',
+      running: { distanceKm: 2, time: '11:00' },
+      notes: 'Hill repeats',
+    },
+    {
       id: 'other-run',
       date: '2026-08-12',
       running: { distanceKm: 4, time: '22:00' },
@@ -922,7 +928,7 @@ test('filtered running graph modal uses current log filters', async () => {
 
   await user.type(screen.getByLabelText(/Search log/i), 'hill')
   await waitFor(() => {
-    assert.equal(getEntryRows().length, 1)
+    assert.equal(getEntryRows().length, 2)
   })
 
   await user.click(
@@ -932,9 +938,14 @@ test('filtered running graph modal uses current log filters', async () => {
     name: /Filtered Running Graph/i,
   })
 
-  assert.match(graphDialog.textContent ?? '', /1 filtered log entries/)
+  assert.match(graphDialog.textContent ?? '', /2 filtered log entries/)
   assert.ok(within(graphDialog).getByRole('img', { name: /Distance/i }))
   assert.ok(within(graphDialog).getByRole('img', { name: /Pace/i }))
+  assert.match(graphDialog.textContent ?? '', /13\.08\.2026/)
+  assert.equal(
+    graphDialog.querySelectorAll('.running-trend-chart .chart-hit-area').length,
+    4,
+  )
 })
 
 test('admin can add, edit, and remove exercise fields', async () => {

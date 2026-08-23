@@ -12,7 +12,7 @@ import type {
   RunningTrendMetric,
   RunningTrendRange,
 } from './appTypes.js'
-import { formatChartDate, today } from './formatters.js'
+import { formatTrendDate, today } from './formatters.js'
 import {
   buildLinePath,
   getMonthLabel,
@@ -193,7 +193,7 @@ export const buildRunningTrendData = ({
       label:
         runningTrendAggregation === 'month'
           ? getMonthLabel(parseEntryDate(period.date))
-          : formatChartDate(period.date),
+          : formatTrendDate(period.date),
       distance,
       paceSeconds,
       movingAverageDistance,
@@ -230,7 +230,7 @@ export const buildRunningTrendData = ({
     previousLabel &&
     lastLabel &&
     lastLabel !== previousLabel &&
-    lastLabel.x - previousLabel.x < 90
+    lastLabel.x - previousLabel.x < 118
   ) {
     dateLabels.splice(-2, 1)
   }

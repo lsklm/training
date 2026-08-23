@@ -32,6 +32,13 @@ export const formatChartDate = (date: string) => {
   return `${day}.${month}`
 }
 
+export const formatTrendDate = (date: string) => {
+  const parsedDate = parseEntryDate(date)
+  const day = String(parsedDate.getDate()).padStart(2, '0')
+  const month = String(parsedDate.getMonth() + 1).padStart(2, '0')
+  return `${day}.${month}.${parsedDate.getFullYear()}`
+}
+
 export const formatDate = (date: string) =>
   new Intl.DateTimeFormat('en-GB', {
     day: 'numeric',
