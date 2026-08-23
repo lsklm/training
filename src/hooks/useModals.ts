@@ -4,11 +4,15 @@ import { useModalFocus } from './useModalFocus.js'
 export function useModals({
   adminOpen,
   closeAdmin,
+  graphOpen,
+  closeGraph,
   importOpen,
   closeImport,
 }: {
   adminOpen: boolean
   closeAdmin: () => void
+  graphOpen: boolean
+  closeGraph: () => void
   importOpen: boolean
   closeImport: () => void
 }) {
@@ -22,6 +26,8 @@ export function useModals({
   const importCancelButtonRef = useRef<HTMLButtonElement | null>(null)
   const adminModalRef = useRef<HTMLElement | null>(null)
   const adminCloseButtonRef = useRef<HTMLButtonElement | null>(null)
+  const graphModalRef = useRef<HTMLElement | null>(null)
+  const graphCloseButtonRef = useRef<HTMLButtonElement | null>(null)
 
   const closeEdit = useCallback(() => {
     setEditingId(null)
@@ -52,6 +58,12 @@ export function useModals({
         onClose: closeAdmin,
       },
       {
+        isOpen: graphOpen,
+        modalRef: graphModalRef,
+        initialFocusRef: graphCloseButtonRef,
+        onClose: closeGraph,
+      },
+      {
         isOpen: importOpen,
         modalRef: importModalRef,
         initialFocusRef: importCancelButtonRef,
@@ -63,9 +75,11 @@ export function useModals({
       closeAdmin,
       closeDelete,
       closeEdit,
+      closeGraph,
       closeImport,
       deleteEntryId,
       editingId,
+      graphOpen,
       importOpen,
     ],
   )
@@ -85,6 +99,10 @@ export function useModals({
     captureModalOpener()
   }
 
+  const openGraph = () => {
+    captureModalOpener()
+  }
+
   return {
     editingId,
     deleteEntryId,
@@ -96,7 +114,10 @@ export function useModals({
     importCancelButtonRef,
     adminModalRef,
     adminCloseButtonRef,
+    graphModalRef,
+    graphCloseButtonRef,
     openAdmin,
+    openGraph,
     openEdit,
     openDelete,
     closeEdit,

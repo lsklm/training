@@ -120,7 +120,7 @@ button:focus-visible {
 .log-controls {
   align-items: center;
   flex-wrap: nowrap;
-  gap: 12px;
+  gap: 9px;
   overflow-x: auto;
 }
 
@@ -140,7 +140,7 @@ button:focus-visible {
 .log-filter-field {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 5px;
   flex: 0 0 auto;
   min-width: 0;
 }
@@ -153,15 +153,19 @@ button:focus-visible {
 
 .log-filter-field input,
 .log-filter-field select {
-  width: 148px;
+  width: 126px;
   min-height: 32px;
   border-radius: 999px;
-  padding: 4px 10px;
+  padding: 4px 8px;
   font-size: 12px;
 }
 
 .log-filter-field input[type='search'] {
-  width: 170px;
+  width: 132px;
+}
+
+.log-filter-field input[type='date'] {
+  width: 132px;
 }
 
 .log-row-filter {
@@ -207,18 +211,42 @@ button:focus-visible {
 }
 
 .clear-filter-button {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
   min-height: 32px;
+  flex: 0 0 auto;
   border-color: var(--border);
   border-radius: 999px;
   background: var(--card-bg);
   color: var(--muted);
-  padding: 4px 11px;
+  padding: 0;
   box-shadow: var(--shadow-sm);
-  font-size: 12px;
 }
 
 .clear-filter-button:hover {
   background: var(--table-hover);
   color: var(--text-h);
+  transform: none;
+}
+
+.log-graph-button {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  min-height: 32px;
+  flex: 0 0 auto;
+  border-color: var(--border);
+  border-radius: 999px;
+  background: var(--card-bg);
+  color: var(--muted);
+  padding: 0;
+  box-shadow: var(--shadow-sm);
+}
+
+.log-graph-button:hover {
+  border-color: var(--accent);
+  background: var(--table-hover);
+  color: var(--accent);
   transform: none;
 }

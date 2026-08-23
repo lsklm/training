@@ -18,6 +18,7 @@ type RunningTrendSvgProps = {
   showRunningMovingAverage: boolean
   hasRunningTrendMetricData: boolean
   selectedRunningTrendDate: string | null
+  titleId?: string
   focusSiblingControl: FocusSiblingControl
   setSelectedRunningTrendDate: (date: string | null) => void
 }
@@ -30,6 +31,7 @@ export function RunningTrendSvg({
   showRunningMovingAverage,
   hasRunningTrendMetricData,
   selectedRunningTrendDate,
+  titleId = 'running-trend-title',
   focusSiblingControl,
   setSelectedRunningTrendDate,
 }: RunningTrendSvgProps) {
@@ -48,7 +50,7 @@ export function RunningTrendSvg({
       className="stats-chart running-trend-chart"
       viewBox="0 0 800 250"
       role="img"
-      aria-labelledby="running-trend-title"
+      aria-labelledby={titleId}
     >
       <line x1="72" y1="34" x2="72" y2="176" />
       <line x1="760" y1="34" x2="760" y2="176" />

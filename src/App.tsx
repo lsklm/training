@@ -48,6 +48,8 @@ import {
 import {
   defaultTrainingGoals,
   hasEntryGoalHit,
+  isExerciseGoal,
+  isGoalPace,
   syncTrainingGoals,
 } from './goals.js'
 import {
@@ -67,6 +69,7 @@ import {
 import { DeleteEntryModal } from './components/DeleteEntryModal.js'
 import { EditEntryModal } from './components/EditEntryModal.js'
 import { EntryForm } from './components/EntryForm.js'
+import { FilteredRunningGraphModal } from './components/FilteredRunningGraphModal.js'
 import { ImportPreviewModal } from './components/ImportPreviewModal.js'
 import { LogSection } from './components/LogSection.js'
 import { RunningTrendSection } from './components/RunningTrendSection.js'
@@ -659,6 +662,7 @@ function App() {
   const [adminOpen, setAdminOpen] = useState(false)
   const [adminInitialTab, setAdminInitialTab] =
     useState<AdminSettingsTab>('preferences')
+  const [graphOpen, setGraphOpen] = useState(false)
   const [settingsReady, setSettingsReady] = useState(false)
   const importInputRef = useRef<HTMLInputElement | null>(null)
   const logRowRefs = useRef<Record<string, HTMLTableRowElement | null>>({})
@@ -765,6 +769,7 @@ function App() {
 
   const closeImport = useCallback(() => setImportPreview(null), [setImportPreview])
   const closeAdmin = useCallback(() => setAdminOpen(false), [])
+  const closeGraph = useCallback(() => setGraphOpen(false), [])
   const {
     editingId,
     deleteEntryId,
@@ -776,7 +781,10 @@ function App() {
     importCancelButtonRef,
     adminModalRef,
     adminCloseButtonRef,
+    graphModalRef,
+    graphCloseButtonRef,
     openAdmin,
+    openGraph,
     openEdit,
     openDelete,
     closeEdit,
@@ -784,6 +792,8 @@ function App() {
   } = useModals({
     adminOpen,
     closeAdmin,
+    graphOpen,
+    closeGraph,
     importOpen: importPreview !== null,
     closeImport,
   })
@@ -938,7 +948,14 @@ function App() {
       )
       const rowFilteredEntries = showOnlyGoalRows
         ? dateFilteredEntries.filter((entry) =>
-            hasEntryGoalHit(entry, configuredExerciseTypes, goalSettings),
+            selectedFilterExercise
+              ? selectedFilterExercise.kind === 'distanceTime'
+                ? isGoalPace(
+                    getDistanceTimeActivityValue(entry, selectedFilterExercise),
+                    goalSettings,
+                  )
+                : isExerciseGoal(entry, selectedFilterExercise, goalSettings)
+              : hasEntryGoalHit(entry, configuredExerciseTypes, goalSettings),
           )
         : dateFilteredEntries
       const searchFilteredEntries = normalizedLogSearch
@@ -1009,6 +1026,30 @@ function App() {
     ) ??
     trendExerciseOptions[0] ??
     defaultExerciseTypes[0]
+  const filteredDistanceTrendData = useMemo(
+    () =>
+      buildRunningTrendData({
+        entries: visibleLogEntries,
+        includeEmptyRunningPeriods: false,
+        runningTrendAggregation,
+        runningTrendMetric: 'distance',
+        runningTrendRange: 'all',
+        trendExercise: selectedTrendExercise,
+      }),
+    [runningTrendAggregation, selectedTrendExercise, visibleLogEntries],
+  )
+  const filteredPaceTrendData = useMemo(
+    () =>
+      buildRunningTrendData({
+        entries: visibleLogEntries,
+        includeEmptyRunningPeriods: false,
+        runningTrendAggregation,
+        runningTrendMetric: 'pace',
+        runningTrendRange: 'all',
+        trendExercise: selectedTrendExercise,
+      }),
+    [runningTrendAggregation, selectedTrendExercise, visibleLogEntries],
+  )
 
   const runningTrendData = useMemo(
     () =>
@@ -1108,6 +1149,11 @@ function App() {
     openAdmin()
     setAdminInitialTab(initialTab)
     setAdminOpen(true)
+  }
+
+  const startFilteredGraph = () => {
+    openGraph()
+    setGraphOpen(true)
   }
 
   const updateLogStartDate = (date: string) => {
@@ -1267,6 +1313,7 @@ function App() {
         setLogSearch={setLogSearch}
         setLogExerciseFilter={setLogExerciseFilter}
         openGoalSettings={() => startAdmin('goals')}
+        openFilteredRunningGraph={startFilteredGraph}
         startEdit={startEdit}
         startDelete={openDelete}
       />
@@ -1297,6 +1344,24 @@ function App() {
           adminCloseButtonRef={adminCloseButtonRef}
           closeAdmin={closeAdmin}
           saveTrainingSettings={saveTrainingSettings}
+        />
+      )}
+
+      {graphOpen && (
+        <FilteredRunningGraphModal
+          runningExerciseLabel={selectedTrendExercise.label}
+          runningTrendAggregation={runningTrendAggregation}
+          distanceTrend={filteredDistanceTrendData.runningTrend}
+          distanceTargets={filteredDistanceTrendData.runningTrendTargets}
+          hasDistanceData={filteredDistanceTrendData.hasRunningTrendMetricData}
+          paceTrend={filteredPaceTrendData.runningTrend}
+          paceTargets={filteredPaceTrendData.runningTrendTargets}
+          hasPaceData={filteredPaceTrendData.hasRunningTrendMetricData}
+          filteredEntryCount={visibleLogEntries.length}
+          graphModalRef={graphModalRef}
+          graphCloseButtonRef={graphCloseButtonRef}
+          focusSiblingControl={focusSiblingControl}
+          closeGraph={closeGraph}
         />
       )}
 

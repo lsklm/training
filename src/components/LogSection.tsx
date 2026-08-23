@@ -46,6 +46,7 @@ type LogSectionProps = {
   setLogSearch: (search: string) => void
   setLogExerciseFilter: (exerciseKey: string) => void
   openGoalSettings: () => void
+  openFilteredRunningGraph: () => void
   startEdit: (entry: TrainingEntry) => void
   startDelete: (id: string) => void
 }
@@ -70,6 +71,7 @@ export function LogSection({
   setLogSearch,
   setLogExerciseFilter,
   openGoalSettings,
+  openFilteredRunningGraph,
   startEdit,
   startDelete,
 }: LogSectionProps) {
@@ -185,7 +187,9 @@ export function LogSection({
           {(showOnlyGoalRows || hasLogDateRange || hasLogSearchFilters) && (
             <button
               type="button"
-              className="clear-filter-button"
+              className="icon-button clear-filter-button"
+              aria-label="Clear filters"
+              title="Clear filters"
               onClick={() => {
                 setShowOnlyGoalRows(false)
                 setLogExerciseFilter('')
@@ -194,9 +198,25 @@ export function LogSection({
                 setLogEndDate(defaultLogEndDate)
               }}
             >
-              Clear filters
+              <svg viewBox="0 0 24 24" role="presentation" aria-hidden="true">
+                <path d="M18 6 6 18" />
+                <path d="m6 6 12 12" />
+              </svg>
             </button>
           )}
+          <button
+            type="button"
+            className="icon-button log-graph-button"
+            aria-label="Open filtered running graph"
+            title="Filtered running graph"
+            onClick={openFilteredRunningGraph}
+          >
+            <svg viewBox="0 0 24 24" role="presentation" aria-hidden="true">
+              <path d="M4 19V5" />
+              <path d="M4 19h16" />
+              <path d="m7 15 3-4 3 2 4-7 3 5" />
+            </svg>
+          </button>
         </div>
       </div>
 

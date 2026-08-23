@@ -684,6 +684,53 @@ test('log can filter to only entries with goal matches', async () => {
   })
 })
 
+test('goals filter only uses selected exercise when exercise is selected', async () => {
+  const user = userEvent.setup()
+
+  await renderApp([
+    {
+      id: 'pullup-goal',
+      date: '2026-08-13',
+      exercises: {
+        pullUps: { total: 10, sets: [10] },
+        pushUps: { total: 20, sets: [20] },
+      },
+    },
+    {
+      id: 'pushup-goal',
+      date: '2026-08-12',
+      exercises: {
+        pullUps: { total: 4, sets: [4] },
+        pushUps: { total: 70, sets: [70] },
+      },
+    },
+  ])
+
+  await user.click(
+    within(screen.getByLabelText(/Log row filter/i)).getByRole('button', {
+      name: /^Goals$/i,
+    }),
+  )
+
+  await waitFor(() => {
+    assert.equal(getEntryRows().length, 2)
+  })
+
+  await user.selectOptions(screen.getByLabelText(/Exercise filter/i), 'pullUps')
+
+  await waitFor(() => {
+    assert.equal(getEntryRows().length, 1)
+  })
+  assert.match(getEntryRows()[0].textContent ?? '', /13 Aug 2026/)
+
+  await user.selectOptions(screen.getByLabelText(/Exercise filter/i), 'pushUps')
+
+  await waitFor(() => {
+    assert.equal(getEntryRows().length, 1)
+  })
+  assert.match(getEntryRows()[0].textContent ?? '', /12 Aug 2026/)
+})
+
 test('log goal settings shortcut opens settings to goals', async () => {
   const user = userEvent.setup()
 
@@ -853,6 +900,41 @@ test('log can search visible values and filter by exercise type', async () => {
   await waitFor(() => {
     assert.equal(getEntryRows().length, 3)
   })
+})
+
+test('filtered running graph modal uses current log filters', async () => {
+  const user = userEvent.setup()
+
+  await renderApp([
+    {
+      id: 'filtered-run',
+      date: '2026-08-13',
+      running: { distanceKm: 3, time: '15:00' },
+      notes: 'Hill intervals',
+    },
+    {
+      id: 'other-run',
+      date: '2026-08-12',
+      running: { distanceKm: 4, time: '22:00' },
+      notes: 'Easy run',
+    },
+  ])
+
+  await user.type(screen.getByLabelText(/Search log/i), 'hill')
+  await waitFor(() => {
+    assert.equal(getEntryRows().length, 1)
+  })
+
+  await user.click(
+    screen.getByRole('button', { name: /Open filtered running graph/i }),
+  )
+  const graphDialog = await screen.findByRole('dialog', {
+    name: /Filtered Running Graph/i,
+  })
+
+  assert.match(graphDialog.textContent ?? '', /1 filtered log entries/)
+  assert.ok(within(graphDialog).getByRole('img', { name: /Distance/i }))
+  assert.ok(within(graphDialog).getByRole('img', { name: /Pace/i }))
 })
 
 test('admin can add, edit, and remove exercise fields', async () => {

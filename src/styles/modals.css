@@ -29,6 +29,12 @@
   width: min(760px, 100%);
 }
 
+.graph-modal {
+  width: min(1120px, 100%);
+  max-height: calc(100vh - 40px);
+  overflow: auto;
+}
+
 .modal h2 {
   font-size: 1.15rem;
   margin-bottom: 8px;
@@ -41,6 +47,23 @@
 .modal time {
   color: var(--text-h);
   font-weight: 700;
+}
+
+.filtered-graph-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 14px;
+  margin-top: 18px;
+}
+
+.filtered-graph-card {
+  position: relative;
+}
+
+.filtered-graph-card h3 {
+  color: var(--text-h);
+  font-size: 13px;
+  margin: 0 0 8px;
 }
 
 .modal-edit-form {
