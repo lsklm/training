@@ -24,10 +24,29 @@
   gap: 14px;
 }
 
+.totals-card .totals-distance-time-heading {
+  display: block;
+  margin-bottom: -2px;
+}
+
+.totals-card .totals-distance-time-heading dt {
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.totals-card .totals-distance-time-metric dt {
+  padding-left: 14px;
+}
+
 .totals-card dt {
   color: var(--muted);
   font-size: 13px;
   font-weight: 750;
+}
+
+.totals-card > dl > div:not(.totals-distance-time-metric) > dt {
+  text-transform: uppercase;
 }
 
 .totals-card dd {

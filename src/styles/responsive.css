@@ -123,10 +123,12 @@
     grid-column: 1 / -1;
   }
 
-  .admin-exercise-row,
+  .admin-preference-groups {
+    grid-template-columns: 1fr;
+  }
+
   .admin-add-exercise,
-  .admin-run-goals,
-  .admin-exercise-goals {
+  .admin-run-goals {
     grid-template-columns: 1fr;
   }
 

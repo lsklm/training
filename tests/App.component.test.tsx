@@ -252,6 +252,58 @@ test('distance and time exercise headers group metrics under exercise name', asy
   )
 })
 
+test('log table headers sort rows ascending and descending', async () => {
+  const user = userEvent.setup()
+  await renderApp([
+    {
+      id: 'middle-run',
+      date: '2026-08-12',
+      running: { distanceKm: 3, time: '15:00' },
+      exercises: { pushUps: { total: 12, sets: [12] } },
+    },
+    {
+      id: 'short-run',
+      date: '2026-08-11',
+      running: { distanceKm: 1, time: '6:00' },
+      exercises: { pushUps: { total: 30, sets: [30] } },
+    },
+    {
+      id: 'long-run',
+      date: '2026-08-13',
+      running: { distanceKm: 5, time: '25:00' },
+      exercises: { pushUps: { total: 20, sets: [20] } },
+    },
+  ])
+
+  assert.match(getEntryRows()[0].textContent ?? '', /13 Aug 2026/)
+  assert.equal(
+    screen.getByRole('button', { name: /Sort by Date ascending/i }).querySelector(
+      'svg',
+    ) instanceof SVGElement,
+    true,
+  )
+  assert.equal(
+    screen
+      .getByRole('button', { name: /Sort by Distance descending/i })
+      .querySelector('svg'),
+    null,
+  )
+  assert.equal(screen.queryByRole('button', { name: /Sort by Notes/i }), null)
+
+  await user.click(screen.getByRole('button', { name: /Sort by Date ascending/i }))
+  assert.match(getEntryRows()[0].textContent ?? '', /11 Aug 2026/)
+
+  await user.click(
+    screen.getByRole('button', { name: /Sort by Distance descending/i }),
+  )
+  assert.match(getEntryRows()[0].textContent ?? '', /5 km/)
+
+  await user.click(
+    screen.getByRole('button', { name: /Sort by Distance ascending/i }),
+  )
+  assert.match(getEntryRows()[0].textContent ?? '', /1 km/)
+})
+
 test('canceling CSV import preview does not save temporary exercise types', async () => {
   const user = userEvent.setup()
   window.localStorage.setItem(
@@ -372,7 +424,11 @@ test('distance and time exercises can drive the trend chart', async () => {
   assert.match(getEntryRows()[0].textContent ?? '', /3:00 \/km/)
   assert.match(
     document.querySelector('.totals-panel')?.textContent ?? '',
-    /Cycling pace/,
+    /Cycling/,
+  )
+  assert.match(
+    document.querySelector('.totals-panel')?.textContent ?? '',
+    /Pace/,
   )
 })
 
@@ -382,12 +438,12 @@ test('running trend can be limited to one year', async () => {
   await renderApp([
     {
       id: 'old-run',
-      date: '2025-08-22',
+      date: '2025-08-23',
       running: { distanceKm: 5, time: '25:00' },
     },
     {
       id: 'year-run',
-      date: '2025-08-23',
+      date: '2025-08-24',
       running: { distanceKm: 6, time: '30:00' },
     },
     {
@@ -637,15 +693,11 @@ test('settings can save user preference defaults', async () => {
 
   const { putRequests } = await renderApp(initialEntries)
 
+  await user.click(screen.getByRole('button', { name: /Use dark theme/i }))
   await user.click(screen.getByRole('button', { name: /Open settings/i }))
   const settingsDialog = await screen.findByRole('dialog', { name: /Settings/i })
 
-  await user.click(
-    within(within(settingsDialog).getByLabelText(/Theme preference/i)).getByRole(
-      'button',
-      { name: /Dark/i },
-    ),
-  )
+  assert.equal(within(settingsDialog).queryByLabelText(/Theme preference/i), null)
   await user.click(
     within(
       within(settingsDialog).getByLabelText(/Personal best preference/i),
@@ -672,12 +724,10 @@ test('settings can save user preference defaults', async () => {
     ).getByRole('button', { name: /Goals/i }),
   )
   const settingsLogFrom = within(settingsDialog).getByLabelText(/Log from/i)
-  const settingsLogTo = within(settingsDialog).getByLabelText(/Log to/i)
+  assert.equal(within(settingsDialog).queryByLabelText(/Log to/i), null)
 
   await user.clear(settingsLogFrom)
   await user.type(settingsLogFrom, '2026-08-13')
-  await user.clear(settingsLogTo)
-  await user.type(settingsLogTo, '2026-08-13')
   await user.click(within(settingsDialog).getByRole('button', { name: /Save/i }))
 
   await waitFor(() => {
@@ -701,12 +751,13 @@ test('settings can save user preference defaults', async () => {
     {
       theme: 'dark',
       personalBestMode: 'total',
+      personalBestVisibility: {},
+      totalsVisibility: {},
       chartRange: 7,
       chartAggregation: 'week',
       runningTrendRange: 'year',
       showOnlyGoalRows: true,
       logStartDate: '2026-08-13',
-      logEndDate: '2026-08-13',
     },
   )
   assert.deepEqual(putRequests.at(-1)?.body, {
@@ -714,12 +765,13 @@ test('settings can save user preference defaults', async () => {
     userPreferences: {
       theme: 'dark',
       personalBestMode: 'total',
+      personalBestVisibility: {},
+      totalsVisibility: {},
       chartRange: 7,
       chartAggregation: 'week',
       runningTrendRange: 'year',
       showOnlyGoalRows: true,
       logStartDate: '2026-08-13',
-      logEndDate: '2026-08-13',
     },
     exerciseTypes: [
       {
@@ -745,6 +797,93 @@ test('settings can save user preference defaults', async () => {
       },
     },
   })
+})
+
+test('header theme switch saves the theme preference', async () => {
+  const user = userEvent.setup()
+  const { putRequests } = await renderApp()
+
+  await user.click(screen.getByRole('button', { name: /Use dark theme/i }))
+
+  await waitFor(() => {
+    assert.equal(document.documentElement.dataset.theme, 'dark')
+  })
+  assert.equal(window.localStorage.getItem('training-log:theme'), 'dark')
+  assert.equal(
+    JSON.parse(window.localStorage.getItem('training-log:user-preferences') ?? '')
+      .theme,
+    'dark',
+  )
+  assert.equal(
+    (putRequests.at(-1)?.body as { userPreferences?: { theme?: string } })
+      .userPreferences?.theme,
+    'dark',
+  )
+
+  await user.click(screen.getByRole('button', { name: /Use light theme/i }))
+
+  await waitFor(() => {
+    assert.equal(document.documentElement.dataset.theme, 'light')
+  })
+})
+
+test('settings can hide exercises from personal bests and totals', async () => {
+  const user = userEvent.setup()
+  await renderApp([
+    {
+      id: 'push-best',
+      date: '2026-08-12',
+      exercises: { pushUps: { total: 20, sets: [20] } },
+    },
+    {
+      id: 'pull-best',
+      date: '2026-08-13',
+      exercises: { pullUps: { total: 10, sets: [10] } },
+    },
+  ])
+
+  assert.match(
+    document.querySelector('.personal-bests-panel')?.textContent ?? '',
+    /Push-ups/,
+  )
+
+  await user.click(screen.getByRole('button', { name: /Open settings/i }))
+  const settingsDialog = await screen.findByRole('dialog', { name: /Settings/i })
+
+  await user.click(within(settingsDialog).getByRole('tab', { name: /Exercises/i }))
+  await user.click(
+    within(settingsDialog).getByLabelText(/Show Push-ups in personal bests/i),
+  )
+  await user.click(
+    within(settingsDialog).getByLabelText(/Show Pull-ups in totals/i),
+  )
+  await user.click(within(settingsDialog).getByRole('button', { name: /Save/i }))
+
+  await waitFor(() => {
+    assert.doesNotMatch(
+      document.querySelector('.personal-bests-panel')?.textContent ?? '',
+      /Push-ups/,
+    )
+  })
+  assert.match(
+    document.querySelector('.personal-bests-panel')?.textContent ?? '',
+    /Pull-ups/,
+  )
+  assert.match(document.querySelector('.totals-panel')?.textContent ?? '', /Push-ups/)
+  assert.doesNotMatch(
+    document.querySelector('.totals-panel')?.textContent ?? '',
+    /Pull-ups/,
+  )
+  assert.equal(
+    JSON.parse(window.localStorage.getItem('training-log:user-preferences') ?? '')
+      .personalBestVisibility.pushUps,
+    false,
+  )
+  assert.equal(
+    JSON.parse(window.localStorage.getItem('training-log:user-preferences') ?? '')
+      .totalsVisibility.pullUps,
+    false,
+  )
 })
 
 test('table highlights values that meet configured goals', async () => {
@@ -1154,6 +1293,44 @@ test('admin can update an existing exercise type', async () => {
     window.localStorage.getItem('training-log:exercise-types') ?? '',
     /"pushUps","label":"Push-ups","kind":"weightedSets"/,
   )
+})
+
+test('admin can reorder exercises with drag and drop', async () => {
+  const user = userEvent.setup()
+  await renderApp()
+
+  await user.click(screen.getByRole('button', { name: /Open settings/i }))
+  const adminDialog = await screen.findByRole('dialog', { name: /Settings/i })
+
+  await user.click(within(adminDialog).getByRole('tab', { name: /Exercises/i }))
+
+  const runningLabel = within(adminDialog).getByDisplayValue('Running')
+  const runningRow = runningLabel.closest('.admin-exercise-row')
+  const pullUpsHandle = within(adminDialog).getByLabelText(
+    /Drag Pull-ups to reorder/i,
+  )
+
+  assert.ok(runningRow instanceof HTMLElement)
+
+  const dataTransferStore = new Map<string, string>()
+  const dataTransfer = {
+    dropEffect: '',
+    effectAllowed: '',
+    getData: (type: string) => dataTransferStore.get(type) ?? '',
+    setData: (type: string, value: string) => dataTransferStore.set(type, value),
+  }
+
+  fireEvent.dragStart(pullUpsHandle, { dataTransfer })
+  fireEvent.dragOver(runningRow, { dataTransfer })
+  fireEvent.drop(runningRow, { dataTransfer })
+  await user.click(within(adminDialog).getByRole('button', { name: /Save/i }))
+
+  const savedExerciseTypes = JSON.parse(
+    window.localStorage.getItem('training-log:exercise-types') ?? '[]',
+  ) as Array<{ key: string }>
+
+  assert.equal(savedExerciseTypes[0]?.key, 'pullUps')
+  assert.equal(savedExerciseTypes[1]?.key, 'running')
 })
 
 test('admin can update exercise goal targets', async () => {

@@ -160,6 +160,10 @@ button:focus-visible {
   font-size: 12px;
 }
 
+.log-filter-field select {
+  padding-right: 24px;
+}
+
 .log-filter-field input[type='search'] {
   width: 132px;
 }

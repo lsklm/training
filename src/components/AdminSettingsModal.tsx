@@ -1,5 +1,10 @@
 import { useState } from 'react'
-import type { FormEvent, MutableRefObject } from 'react'
+import type {
+  DragEvent,
+  FormEvent,
+  KeyboardEvent,
+  MutableRefObject,
+} from 'react'
 import type { ExerciseKind, ExerciseType } from '../trainingData.js'
 import {
   getNonRunningExerciseTypes,
@@ -60,11 +65,6 @@ const exerciseKindLabels: Record<ExerciseKind, string> = {
   distanceTime: 'Distance + time',
 }
 
-const themeOptions = [
-  { label: 'Light', value: 'light' as const },
-  { label: 'Dark', value: 'dark' as const },
-]
-
 const personalBestOptions = [
   { label: 'Set', value: 'set' as const },
   { label: 'Total', value: 'total' as const },
@@ -111,6 +111,7 @@ export function AdminSettingsModal({
   const [newExerciseKind, setNewExerciseKind] =
     useState<ExerciseKind>('sets')
   const [activeTab, setActiveTab] = useState<AdminSettingsTab>(initialTab)
+  const [draggedExerciseKey, setDraggedExerciseKey] = useState('')
   const [error, setError] = useState('')
 
   const updateDraftExercise = (
@@ -193,7 +194,107 @@ export function AdminSettingsModal({
 
       return { ...current, exercises: nextExerciseGoals }
     })
+    setDraftUserPreferences((current) => {
+      const nextPersonalBestVisibility = {
+        ...current.personalBestVisibility,
+      }
+      const nextTotalsVisibility = {
+        ...current.totalsVisibility,
+      }
+
+      delete nextPersonalBestVisibility[exerciseKey]
+      delete nextTotalsVisibility[exerciseKey]
+
+      return {
+        ...current,
+        personalBestVisibility: nextPersonalBestVisibility,
+        totalsVisibility: nextTotalsVisibility,
+      }
+    })
     setError('')
+  }
+
+  const moveExercise = (sourceExerciseKey: string, targetExerciseKey: string) => {
+    if (sourceExerciseKey === targetExerciseKey) {
+      return
+    }
+
+    setDraftExercises((current) => {
+      const sourceIndex = current.findIndex(
+        (exercise) => exercise.key === sourceExerciseKey,
+      )
+      const targetIndex = current.findIndex(
+        (exercise) => exercise.key === targetExerciseKey,
+      )
+
+      if (sourceIndex === -1 || targetIndex === -1) {
+        return current
+      }
+
+      const nextExercises = [...current]
+      const [sourceExercise] = nextExercises.splice(sourceIndex, 1)
+      nextExercises.splice(targetIndex, 0, sourceExercise)
+
+      return nextExercises
+    })
+    setError('')
+  }
+
+  const startExerciseDrag = (
+    event: DragEvent<HTMLElement>,
+    exerciseKey: string,
+  ) => {
+    event.dataTransfer.effectAllowed = 'move'
+    event.dataTransfer.setData('text/plain', exerciseKey)
+    setDraggedExerciseKey(exerciseKey)
+  }
+
+  const dragExerciseOver = (event: DragEvent<HTMLTableRowElement>) => {
+    event.preventDefault()
+    event.dataTransfer.dropEffect = 'move'
+  }
+
+  const dropExercise = (
+    event: DragEvent<HTMLTableRowElement>,
+    targetExerciseKey: string,
+  ) => {
+    event.preventDefault()
+    const sourceExerciseKey =
+      event.dataTransfer.getData('text/plain') || draggedExerciseKey
+
+    if (sourceExerciseKey) {
+      moveExercise(sourceExerciseKey, targetExerciseKey)
+    }
+
+    setDraggedExerciseKey('')
+  }
+
+  const moveExerciseByOffset = (exerciseKey: string, offset: -1 | 1) => {
+    const sourceIndex = draftExercises.findIndex(
+      (exercise) => exercise.key === exerciseKey,
+    )
+    const targetExercise = draftExercises[sourceIndex + offset]
+
+    if (!targetExercise) {
+      return
+    }
+
+    moveExercise(exerciseKey, targetExercise.key)
+  }
+
+  const reorderExerciseWithKeyboard = (
+    event: KeyboardEvent<HTMLElement>,
+    exerciseKey: string,
+  ) => {
+    if (event.key === 'ArrowUp') {
+      event.preventDefault()
+      moveExerciseByOffset(exerciseKey, -1)
+    }
+
+    if (event.key === 'ArrowDown') {
+      event.preventDefault()
+      moveExerciseByOffset(exerciseKey, 1)
+    }
   }
 
   const updateRunGoal = (
@@ -220,18 +321,36 @@ export function AdminSettingsModal({
     setError('')
   }
 
+  const updatePersonalBestVisibility = (
+    exerciseKey: string,
+    isVisible: boolean,
+  ) => {
+    setDraftUserPreferences((current) => ({
+      ...current,
+      personalBestVisibility: {
+        ...current.personalBestVisibility,
+        [exerciseKey]: isVisible,
+      },
+    }))
+    setError('')
+  }
+
+  const updateTotalsVisibility = (
+    exerciseKey: string,
+    isVisible: boolean,
+  ) => {
+    setDraftUserPreferences((current) => ({
+      ...current,
+      totalsVisibility: {
+        ...current.totalsVisibility,
+        [exerciseKey]: isVisible,
+      },
+    }))
+    setError('')
+  }
+
   const saveAdminSettings = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-
-    if (
-      draftUserPreferences.logStartDate &&
-      draftUserPreferences.logEndDate &&
-      draftUserPreferences.logStartDate > draftUserPreferences.logEndDate
-    ) {
-      setError('Log start date cannot be after log end date.')
-      setActiveTab('preferences')
-      return
-    }
 
     const normalizedExercises = draftExercises.map((exercise) => ({
       key: exercise.key,
@@ -353,36 +472,7 @@ export function AdminSettingsModal({
               role="tabpanel"
               aria-labelledby="admin-preferences-tab"
             >
-              <h3>Preferences</h3>
               <div className="admin-preference-groups">
-                <section className="admin-preference-group" aria-labelledby="appearance-preferences-title">
-                  <h4 id="appearance-preferences-title">Appearance</h4>
-                  <div className="admin-preference-controls">
-                    <div className="chart-control-group">
-                      <span>Theme</span>
-                      <div className="range-control" aria-label="Theme preference">
-                        {themeOptions.map((option) => (
-                          <button
-                            type="button"
-                            aria-pressed={draftUserPreferences.theme === option.value}
-                            className={
-                              draftUserPreferences.theme === option.value
-                                ? 'active'
-                                : ''
-                            }
-                            key={option.value}
-                            onClick={() =>
-                              updateUserPreference('theme', option.value)
-                            }
-                          >
-                            {option.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                </section>
-
                 <section className="admin-preference-group" aria-labelledby="summary-preferences-title">
                   <h4 id="summary-preferences-title">Summary</h4>
                   <div className="admin-preference-controls">
@@ -553,21 +643,8 @@ export function AdminSettingsModal({
                         aria-label="Log from"
                         type="date"
                         value={draftUserPreferences.logStartDate}
-                        max={draftUserPreferences.logEndDate || undefined}
                         onChange={(event) =>
                           updateUserPreference('logStartDate', event.target.value)
-                        }
-                      />
-                    </label>
-                    <label className="admin-preference-date-field">
-                      <span>To</span>
-                      <input
-                        aria-label="Log to"
-                        type="date"
-                        value={draftUserPreferences.logEndDate}
-                        min={draftUserPreferences.logStartDate || undefined}
-                        onChange={(event) =>
-                          updateUserPreference('logEndDate', event.target.value)
                         }
                       />
                     </label>
@@ -584,74 +661,181 @@ export function AdminSettingsModal({
               role="tabpanel"
               aria-labelledby="admin-exercises-tab"
             >
-              <h3>Exercises</h3>
               <div className="admin-exercise-list">
-                {draftExercises.map((exercise) => (
-                  <div className="admin-exercise-row" key={exercise.key}>
-                    <label>
-                      <span>Label</span>
-                      <input
-                        type="text"
-                        value={exercise.label}
-                        onChange={(event) =>
-                          updateDraftExercise(exercise.key, event.target.value)
-                        }
-                      />
-                    </label>
-                    <label className="admin-exercise-type">
-                      <span>Type</span>
-                      <select
-                        value={exercise.kind}
-                        onChange={(event) =>
-                          updateDraftExerciseKind(
-                            exercise.key,
-                            event.target.value as ExerciseKind,
-                          )
-                        }
+                <table className="admin-exercise-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">
+                        <span className="visually-hidden">Order</span>
+                      </th>
+                      <th scope="col">Label</th>
+                      <th scope="col">Type</th>
+                      <th scope="col">PB</th>
+                      <th scope="col">Totals</th>
+                      <th scope="col">Trend</th>
+                      <th scope="col">
+                        <span className="visually-hidden">Actions</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {draftExercises.map((exercise) => (
+                      <tr
+                        className={`admin-exercise-row${
+                          draggedExerciseKey === exercise.key
+                            ? ' dragging'
+                            : ''
+                        }`}
+                        key={exercise.key}
+                        onDragOver={dragExerciseOver}
+                        onDrop={(event) => dropExercise(event, exercise.key)}
                       >
-                        {Object.entries(exerciseKindLabels).map(
-                          ([kind, label]) => (
-                            <option value={kind} key={kind}>
-                              {label}
-                            </option>
-                          ),
-                        )}
-                      </select>
-                    </label>
-                    {exercise.kind === 'distanceTime' ? (
-                      <label className="admin-trend-control">
-                        <span>Trend</span>
-                        <input
-                          type="checkbox"
-                          checked={exercise.showTrend === true}
-                          onChange={(event) =>
-                            updateDraftExerciseTrend(
-                              exercise.key,
-                              event.target.checked,
-                            )
-                          }
-                        />
-                      </label>
-                    ) : (
-                      <div className="admin-trend-placeholder" aria-hidden="true" />
-                    )}
-                    <button
-                      type="button"
-                      className="icon-button admin-remove-button"
-                      aria-label={`Remove ${exercise.label}`}
-                      title="Remove"
-                      onClick={() => removeExercise(exercise.key)}
-                    >
-                      <svg viewBox="0 0 24 24" role="presentation" aria-hidden="true">
-                        <path d="M3 6h18" />
-                        <path d="M8 6V4h8v2" />
-                        <path d="M19 6l-1 14H6L5 6" />
-                        <path d="M10 11v5" />
-                        <path d="M14 11v5" />
-                      </svg>
-                    </button>
-                  </div>
-                ))}
+                        <td>
+                          <span
+                            aria-label={`Drag ${exercise.label} to reorder`}
+                            className="admin-drag-handle"
+                            draggable
+                            role="button"
+                            tabIndex={0}
+                            title="Drag to reorder"
+                            onDragEnd={() => setDraggedExerciseKey('')}
+                            onDragStart={(event) =>
+                              startExerciseDrag(event, exercise.key)
+                            }
+                            onKeyDown={(event) =>
+                              reorderExerciseWithKeyboard(event, exercise.key)
+                            }
+                          >
+                            <svg
+                              viewBox="0 0 24 24"
+                              role="presentation"
+                              aria-hidden="true"
+                            >
+                              <path d="M9 6h.01" />
+                              <path d="M9 12h.01" />
+                              <path d="M9 18h.01" />
+                              <path d="M15 6h.01" />
+                              <path d="M15 12h.01" />
+                              <path d="M15 18h.01" />
+                            </svg>
+                          </span>
+                        </td>
+                        <td>
+                          <input
+                            aria-label="Label"
+                            type="text"
+                            value={exercise.label}
+                            onChange={(event) =>
+                              updateDraftExercise(
+                                exercise.key,
+                                event.target.value,
+                              )
+                            }
+                          />
+                        </td>
+                        <td>
+                          <select
+                            aria-label="Type"
+                            value={exercise.kind}
+                            onChange={(event) =>
+                              updateDraftExerciseKind(
+                                exercise.key,
+                                event.target.value as ExerciseKind,
+                              )
+                            }
+                          >
+                            {Object.entries(exerciseKindLabels).map(
+                              ([kind, label]) => (
+                                <option value={kind} key={kind}>
+                                  {label}
+                                </option>
+                              ),
+                            )}
+                          </select>
+                        </td>
+                        <td>
+                          <input
+                            aria-label={`Show ${exercise.label || 'Untitled'} in personal bests`}
+                            className="admin-exercise-checkbox"
+                            type="checkbox"
+                            checked={
+                              draftUserPreferences.personalBestVisibility[
+                                exercise.key
+                              ] !== false
+                            }
+                            onChange={(event) =>
+                              updatePersonalBestVisibility(
+                                exercise.key,
+                                event.target.checked,
+                              )
+                            }
+                          />
+                        </td>
+                        <td>
+                          <input
+                            aria-label={`Show ${exercise.label || 'Untitled'} in totals`}
+                            className="admin-exercise-checkbox"
+                            type="checkbox"
+                            checked={
+                              draftUserPreferences.totalsVisibility[
+                                exercise.key
+                              ] !== false
+                            }
+                            onChange={(event) =>
+                              updateTotalsVisibility(
+                                exercise.key,
+                                event.target.checked,
+                              )
+                            }
+                          />
+                        </td>
+                        <td>
+                          {exercise.kind === 'distanceTime' ? (
+                            <label className="admin-trend-control">
+                              <span className="visually-hidden">Trend</span>
+                              <input
+                                type="checkbox"
+                                checked={exercise.showTrend === true}
+                                onChange={(event) =>
+                                  updateDraftExerciseTrend(
+                                    exercise.key,
+                                    event.target.checked,
+                                  )
+                                }
+                              />
+                            </label>
+                          ) : (
+                            <span
+                              className="admin-trend-placeholder"
+                              aria-hidden="true"
+                            />
+                          )}
+                        </td>
+                        <td>
+                          <button
+                            type="button"
+                            className="icon-button admin-remove-button"
+                            aria-label={`Remove ${exercise.label}`}
+                            title="Remove"
+                            onClick={() => removeExercise(exercise.key)}
+                          >
+                            <svg
+                              viewBox="0 0 24 24"
+                              role="presentation"
+                              aria-hidden="true"
+                            >
+                              <path d="M3 6h18" />
+                              <path d="M8 6V4h8v2" />
+                              <path d="M19 6l-1 14H6L5 6" />
+                              <path d="M10 11v5" />
+                              <path d="M14 11v5" />
+                            </svg>
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
 
               <div className="admin-add-exercise">
@@ -694,7 +878,6 @@ export function AdminSettingsModal({
               role="tabpanel"
               aria-labelledby="admin-goals-tab"
             >
-              <h3>Goals</h3>
               <div className="admin-run-goals">
                 <label>
                   <span>Run distance</span>

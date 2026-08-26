@@ -28,6 +28,7 @@ export type PersonalBestItem = {
 }
 
 export type PersonalBest = {
+  key: string
   label: string
   value?: string
   date: string
@@ -53,12 +54,13 @@ export type RunningTrendRange = 'all' | 'year'
 export type UserPreferences = {
   theme: Theme
   personalBestMode: PersonalBestMode
+  personalBestVisibility: Record<string, boolean>
+  totalsVisibility: Record<string, boolean>
   chartRange: ChartRange
   chartAggregation: ChartAggregation
   runningTrendRange: RunningTrendRange
   showOnlyGoalRows: boolean
   logStartDate: string
-  logEndDate: string
 }
 
 export type ChartMetric = {

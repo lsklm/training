@@ -127,7 +127,7 @@
   width: 142px;
   min-height: 34px;
   border-radius: 999px;
-  padding: 5px 10px;
+  padding: 5px 30px 5px 10px;
   font-size: 12px;
 }
 
@@ -182,8 +182,10 @@
 }
 
 .import-preview-table th {
+  border-bottom: 0;
   position: sticky;
   top: 0;
+  z-index: 3;
   background: var(--chip-bg);
 
   color: var(--muted);
@@ -193,7 +195,9 @@
 }
 
 .import-preview-table thead tr:nth-child(2) th {
+  background: var(--header-subrow-bg);
   top: 30px;
+  z-index: 2;
 }
 
 .import-preview-table th[rowspan='2'] {
@@ -207,6 +211,7 @@
 }
 
 .import-preview-table th.distance-time-group-header {
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--border) 70%, var(--text-h));
   padding-inline: 8px;
   text-align: center;
 }
@@ -253,20 +258,21 @@
   gap: 12px;
 }
 
-.admin-settings-section h3 {
-  color: var(--text-h);
-  font-size: 13px;
-  margin: 0;
-}
-
 .admin-preference-groups {
   display: grid;
-  gap: 16px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+  gap: 12px;
 }
 
 .admin-preference-group {
   display: grid;
-  gap: 9px;
+  align-self: start;
+  gap: 11px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--table-hover);
+  padding: 12px;
 }
 
 .admin-preference-group h4 {
@@ -277,14 +283,14 @@
 
 .admin-preference-controls {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   flex-wrap: wrap;
   gap: 12px;
 }
 
 .admin-preference-date-field {
   display: inline-flex;
-  align-items: center;
+  align-items: flex-start;
   flex: 0 0 auto;
   gap: 7px;
 }
@@ -328,34 +334,149 @@
 }
 
 .admin-exercise-list {
-  display: grid;
-  gap: 10px;
   max-height: min(420px, calc(100vh - 360px));
   overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card-bg);
+}
+
+.admin-exercise-table {
+  width: 100%;
+  min-width: 720px;
+  border-collapse: collapse;
+}
+
+.admin-exercise-table th,
+.admin-exercise-table td {
+  border-bottom: 1px solid var(--border);
+  padding: 7px 8px;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.admin-exercise-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--chip-bg);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.admin-exercise-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.admin-exercise-table th:nth-child(1),
+.admin-exercise-table td:nth-child(1) {
+  width: 40px;
+  text-align: center;
+}
+
+.admin-exercise-table th:nth-child(2),
+.admin-exercise-table td:nth-child(2) {
+  width: 34%;
+}
+
+.admin-exercise-table th:nth-child(3),
+.admin-exercise-table td:nth-child(3) {
+  width: 28%;
+}
+
+.admin-exercise-table th:nth-child(4),
+.admin-exercise-table td:nth-child(4) {
+  width: 48px;
+  text-align: center;
+}
+
+.admin-exercise-table th:nth-child(5),
+.admin-exercise-table td:nth-child(5) {
+  width: 58px;
+  text-align: center;
+}
+
+.admin-exercise-table th:nth-child(6),
+.admin-exercise-table td:nth-child(6) {
+  width: 68px;
+  text-align: center;
+}
+
+.admin-exercise-table th:nth-child(7),
+.admin-exercise-table td:nth-child(7) {
+  width: 48px;
+  text-align: center;
 }
 
 .admin-exercise-row {
-  display: grid;
-  grid-template-columns: minmax(180px, 1fr) minmax(150px, 0.7fr) 56px auto;
-  align-items: end;
-  gap: 10px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
   background: var(--table-hover);
-  padding: 10px;
+}
+
+.admin-exercise-row.dragging {
+  opacity: 0.55;
+}
+
+.admin-drag-handle {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: var(--muted);
+  cursor: grab;
+}
+
+.admin-drag-handle:hover,
+.admin-drag-handle:focus-visible {
+  border-color: var(--border);
+  background: var(--field-bg);
+  color: var(--text-h);
+  outline: none;
+}
+
+.admin-drag-handle:active {
+  cursor: grabbing;
+}
+
+.admin-drag-handle svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 3;
+}
+
+.admin-exercise-row input,
+.admin-exercise-row select {
+  width: 100%;
+  min-height: 36px;
+  padding-block: 6px;
+}
+
+.admin-exercise-row .admin-exercise-checkbox {
+  width: 18px;
+  height: 18px;
+  min-height: 18px;
+  padding: 0;
+  accent-color: var(--accent);
 }
 
 .admin-exercise-row button,
 .admin-add-exercise button {
-  min-height: 46px;
+  min-height: 36px;
   padding: 7px 12px;
 }
 
 .admin-exercise-row .admin-remove-button {
   display: inline-grid;
   place-items: center;
-  width: 46px;
-  min-height: 46px;
+  width: 36px;
+  min-height: 36px;
   border-color: var(--border);
   background: var(--field-bg);
   color: var(--muted);
@@ -386,17 +507,34 @@
   gap: 10px;
 }
 
+.admin-add-exercise input,
+.admin-add-exercise select,
+.admin-add-exercise button {
+  min-height: 36px;
+}
+
+.admin-add-exercise input,
+.admin-add-exercise select {
+  padding-block: 6px;
+}
+
 .admin-trend-control input {
   width: 18px;
   height: 18px;
   min-height: 18px;
-  margin: 14px auto;
+  margin: 0;
   accent-color: var(--accent);
 }
 
+.admin-trend-control {
+  display: inline-grid;
+  place-items: center;
+}
+
 .admin-trend-placeholder {
-  width: 56px;
-  min-height: 46px;
+  display: inline-block;
+  width: 18px;
+  height: 18px;
 }
 
 .admin-run-goals,
@@ -407,7 +545,23 @@
 }
 
 .admin-exercise-goals {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(78px, 1fr));
+  gap: 8px;
+}
+
+.admin-exercise-goals label {
+  gap: 5px;
+}
+
+.admin-exercise-goals label span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-exercise-goals input {
+  min-height: 36px;
+  padding-block: 6px;
 }
 
 .admin-settings-form > p[role='alert'] {

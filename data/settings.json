@@ -3,12 +3,19 @@
   "userPreferences": {
     "theme": "dark",
     "personalBestMode": "set",
-    "chartRange": 7,
+    "personalBestVisibility": {
+      "running": true
+    },
+    "totalsVisibility": {
+      "dips": false,
+      "deadlift": false,
+      "benchPress": false
+    },
+    "chartRange": 30,
     "chartAggregation": "day",
     "runningTrendRange": "all",
     "showOnlyGoalRows": false,
-    "logStartDate": "2023-01-14",
-    "logEndDate": "2026-08-23"
+    "logStartDate": "2023-01-14"
   },
   "exerciseTypes": [
     {
@@ -36,15 +43,15 @@
       "showTrend": false
     },
     {
-      "key": "benchPress",
-      "label": "Bench Press",
-      "kind": "weightedSets",
-      "showTrend": false
-    },
-    {
       "key": "dips",
       "label": "Dips",
       "kind": "sets",
+      "showTrend": false
+    },
+    {
+      "key": "benchPress",
+      "label": "Bench Press",
+      "kind": "weightedSets",
       "showTrend": false
     },
     {
@@ -59,7 +66,9 @@
       "pushUps": 70,
       "crunches": 71,
       "pullUps": 10,
-      "benchPress": 95
+      "dips": 15,
+      "benchPress": 95,
+      "deadlift": 130
     },
     "runBenchmark": {
       "distanceKm": 3.2,

@@ -18,6 +18,7 @@
   --light-card-bg: #ffffff;
   --light-entry-card-bg: #ffffff;
   --light-chip-bg: #f1f5f9;
+  --light-header-subrow-bg: #f8fbff;
   --light-table-hover: #f8fafc;
   --light-edit-bg: #f8fafc;
   --light-accent: #2563eb;
@@ -51,6 +52,7 @@
   --dark-card-bg: #172033;
   --dark-entry-card-bg: #172033;
   --dark-chip-bg: #1e293b;
+  --dark-header-subrow-bg: #263449;
   --dark-table-hover: #1c2740;
   --dark-edit-bg: #111827;
   --dark-accent: #60a5fa;
@@ -91,6 +93,7 @@
   --card-bg: var(--light-card-bg);
   --entry-card-bg: var(--light-entry-card-bg);
   --chip-bg: var(--light-chip-bg);
+  --header-subrow-bg: var(--light-header-subrow-bg);
   --table-hover: var(--light-table-hover);
   --edit-bg: var(--light-edit-bg);
   --accent: var(--light-accent);
@@ -120,6 +123,7 @@
     --card-bg: var(--dark-card-bg);
     --entry-card-bg: var(--dark-entry-card-bg);
     --chip-bg: var(--dark-chip-bg);
+    --header-subrow-bg: var(--dark-header-subrow-bg);
     --table-hover: var(--dark-table-hover);
     --edit-bg: var(--dark-edit-bg);
     --accent: var(--dark-accent);
@@ -149,6 +153,7 @@
   --card-bg: var(--dark-card-bg);
   --entry-card-bg: var(--dark-entry-card-bg);
   --chip-bg: var(--dark-chip-bg);
+  --header-subrow-bg: var(--dark-header-subrow-bg);
   --table-hover: var(--dark-table-hover);
   --edit-bg: var(--dark-edit-bg);
   --accent: var(--dark-accent);

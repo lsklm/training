@@ -102,12 +102,13 @@ test('settings API writes validated settings to disk', async () => {
     userPreferences: {
       theme: 'dark',
       personalBestMode: 'total',
+      personalBestVisibility: { pushUps: false },
+      totalsVisibility: { pullUps: false },
       chartRange: 7,
       chartAggregation: 'week',
       runningTrendRange: 'year',
       showOnlyGoalRows: true,
       logStartDate: '2026-08-01',
-      logEndDate: '2026-08-20',
     },
   })
   const apiCall = await callApi('PUT', JSON.stringify(settingsFile))

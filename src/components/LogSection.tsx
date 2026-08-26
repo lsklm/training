@@ -2,12 +2,16 @@ import type {
   KeyboardEvent as ReactKeyboardEvent,
   MutableRefObject,
 } from 'react'
+import { useMemo, useState } from 'react'
 import {
+  calculatePaceSeconds,
   exerciseTypes,
   getDistanceTimeActivityValue,
   getExerciseSets,
+  getExerciseValue,
   getNonRunningExerciseTypes,
   isRunningExercise,
+  parseDurationSeconds,
 } from '../trainingData.js'
 import type { TrainingEntry } from '../trainingData.js'
 import type { GoalSettings } from '../appTypes.js'
@@ -51,6 +55,104 @@ type LogSectionProps = {
   startDelete: (id: string) => void
 }
 
+type SortDirection = 'asc' | 'desc'
+
+type LogSort = {
+  key: string
+  direction: SortDirection
+}
+
+const sortLabel = (direction: SortDirection) =>
+  direction === 'asc' ? 'ascending' : 'descending'
+
+const getSortValue = (
+  entry: TrainingEntry,
+  sortKey: string,
+): number | string | null => {
+  if (sortKey === 'date') {
+    return entry.date
+  }
+
+  const [type, exerciseKey, metric] = sortKey.split(':')
+
+  if (type === 'distanceTime' && exerciseKey && metric) {
+    const exercise = exerciseTypes.find(
+      (candidate) => candidate.key === exerciseKey,
+    )
+    const distanceTime =
+      exercise?.kind === 'distanceTime'
+        ? getDistanceTimeActivityValue(entry, exercise)
+        : undefined
+
+    if (!distanceTime) {
+      return null
+    }
+
+    if (metric === 'distance') {
+      return distanceTime.distanceKm
+    }
+
+    if (metric === 'time') {
+      return distanceTime.time ? parseDurationSeconds(distanceTime.time) : null
+    }
+
+    if (metric === 'pace') {
+      return distanceTime.time
+        ? calculatePaceSeconds(distanceTime.distanceKm, distanceTime.time)
+        : null
+    }
+  }
+
+  if (type === 'exercise' && exerciseKey) {
+    const value = getExerciseValue(entry, exerciseKey)
+    return value > 0 ? value : null
+  }
+
+  return null
+}
+
+const compareSortValues = (
+  firstValue: number | string | null,
+  secondValue: number | string | null,
+  direction: SortDirection,
+) => {
+  if (firstValue === null && secondValue === null) {
+    return 0
+  }
+
+  if (firstValue === null) {
+    return 1
+  }
+
+  if (secondValue === null) {
+    return -1
+  }
+
+  const comparison =
+    typeof firstValue === 'number' && typeof secondValue === 'number'
+      ? firstValue - secondValue
+      : String(firstValue).localeCompare(String(secondValue))
+
+  return direction === 'asc' ? comparison : -comparison
+}
+
+function SortIcon({ direction }: { direction: SortDirection | null }) {
+  return (
+    <svg viewBox="0 0 24 24" role="presentation" aria-hidden="true">
+      {direction === 'asc' ? (
+        <path d="m7 14 5-5 5 5" />
+      ) : direction === 'desc' ? (
+        <path d="m7 10 5 5 5-5" />
+      ) : (
+        <>
+          <path d="m8 9 4-4 4 4" />
+          <path d="m8 15 4 4 4-4" />
+        </>
+      )}
+    </svg>
+  )
+}
+
 export function LogSection({
   entries,
   totalEntryCount,
@@ -90,6 +192,53 @@ export function LogSection({
   const countExercises = getNonRunningExerciseTypes(exerciseTypes).filter(
     (exercise) => exercise.kind !== 'distanceTime',
   )
+  const [logSort, setLogSort] = useState<LogSort>({
+    key: 'date',
+    direction: 'desc',
+  })
+  const sortedEntries = useMemo(
+    () =>
+      [...entries].sort((firstEntry, secondEntry) => {
+        const sortComparison = compareSortValues(
+          getSortValue(firstEntry, logSort.key),
+          getSortValue(secondEntry, logSort.key),
+          logSort.direction,
+        )
+
+        return (
+          sortComparison ||
+          secondEntry.date.localeCompare(firstEntry.date) ||
+          secondEntry.id.localeCompare(firstEntry.id)
+        )
+      }),
+    [entries, logSort],
+  )
+  const updateLogSort = (key: string) => {
+    setLogSort((current) => ({
+      key,
+      direction:
+        current.key === key && current.direction === 'desc' ? 'asc' : 'desc',
+    }))
+  }
+  const renderSortButton = (label: string, key: string) => {
+    const activeDirection = logSort.key === key ? logSort.direction : null
+    const nextDirection =
+      activeDirection === 'desc' ? 'asc' : 'desc'
+
+    return (
+      <button
+        type="button"
+        className={`sort-header-button${activeDirection ? ' active' : ''}`}
+        aria-label={`Sort by ${label} ${sortLabel(nextDirection)}`}
+        onClick={() => updateLogSort(key)}
+      >
+        <span>{label}</span>
+        {activeDirection && <SortIcon direction={activeDirection} />}
+      </button>
+    )
+  }
+  const sortState = (key: string) =>
+    logSort.key === key ? sortLabel(logSort.direction) : undefined
 
   return (
     <>
@@ -226,7 +375,9 @@ export function LogSection({
             <table className="entry-table">
               <thead>
                 <tr>
-                  <th scope="col">Date</th>
+                  <th aria-sort={sortState('date')} scope="col">
+                    {renderSortButton('Date', 'date')}
+                  </th>
                   {distanceTimeExercises.map((exercise) => (
                     <th
                       className="numeric distance-time-group-header"
@@ -238,12 +389,19 @@ export function LogSection({
                     </th>
                   ))}
                   {countExercises.map((exercise) => (
-                    <th className="numeric" key={exercise.key} scope="col">
-                      {exercise.label}
+                    <th
+                      aria-sort={sortState(`exercise:${exercise.key}`)}
+                      className="numeric"
+                      key={exercise.key}
+                      scope="col"
+                    >
+                      {renderSortButton(
+                        exercise.label,
+                        `exercise:${exercise.key}`,
+                      )}
                     </th>
                   ))}
                   <th scope="col">Notes</th>
-                  <th className="actions-column" scope="col">Actions</th>
                 </tr>
                 <tr>
                   <th
@@ -253,25 +411,39 @@ export function LogSection({
                   />
                   {distanceTimeExercises.flatMap((exercise) => [
                     <th
+                      aria-sort={sortState(
+                        `distanceTime:${exercise.key}:distance`,
+                      )}
                       className="numeric distance-time-metric-header"
                       key={`${exercise.key}-distance`}
                       scope="col"
                     >
-                      Distance
+                      {renderSortButton(
+                        'Distance',
+                        `distanceTime:${exercise.key}:distance`,
+                      )}
                     </th>,
                     <th
+                      aria-sort={sortState(`distanceTime:${exercise.key}:time`)}
                       className="numeric distance-time-metric-header"
                       key={`${exercise.key}-time`}
                       scope="col"
                     >
-                      Time
+                      {renderSortButton(
+                        'Time',
+                        `distanceTime:${exercise.key}:time`,
+                      )}
                     </th>,
                     <th
+                      aria-sort={sortState(`distanceTime:${exercise.key}:pace`)}
                       className="numeric distance-time-metric-header"
                       key={`${exercise.key}-pace`}
                       scope="col"
                     >
-                      Pace
+                      {renderSortButton(
+                        'Pace',
+                        `distanceTime:${exercise.key}:pace`,
+                      )}
                     </th>,
                   ])}
                   {countExercises.map((exercise) => (
@@ -287,15 +459,10 @@ export function LogSection({
                     className="metric-spacer-header"
                     scope="col"
                   />
-                  <th
-                    aria-hidden="true"
-                    className="actions-column metric-spacer-header"
-                    scope="col"
-                  />
                 </tr>
               </thead>
               <tbody>
-                {entries.map((entry) => {
+                {sortedEntries.map((entry) => {
                   return (
                     <tr
                       className={
@@ -394,8 +561,8 @@ export function LogSection({
                           </td>
                         )
                       })}
-                      <td className="note-cell">{entry.notes ?? ''}</td>
-                      <td className="actions-column">
+                      <td className="note-cell">
+                        <span>{entry.notes ?? ''}</span>
                         <div className="row-actions">
                           <button
                             type="button"

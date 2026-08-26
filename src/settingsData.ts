@@ -15,12 +15,13 @@ export type TrainingSettingsFile = {
 export const defaultUserPreferences: UserPreferences = {
   theme: 'light',
   personalBestMode: 'set',
+  personalBestVisibility: {},
+  totalsVisibility: {},
   chartRange: 30,
   chartAggregation: 'day',
   runningTrendRange: 'all',
   showOnlyGoalRows: false,
   logStartDate: '',
-  logEndDate: '',
 }
 
 export const createTrainingSettingsFile = ({
@@ -141,6 +142,22 @@ export const normalizeUserPreferences = (
       value.personalBestMode === 'set' || value.personalBestMode === 'total'
         ? value.personalBestMode
         : fallbackPreferences.personalBestMode,
+    personalBestVisibility: isRecord(value.personalBestVisibility)
+      ? Object.fromEntries(
+          Object.entries(value.personalBestVisibility).filter(
+            (entry): entry is [string, boolean] =>
+              typeof entry[1] === 'boolean',
+          ),
+        )
+      : fallbackPreferences.personalBestVisibility,
+    totalsVisibility: isRecord(value.totalsVisibility)
+      ? Object.fromEntries(
+          Object.entries(value.totalsVisibility).filter(
+            (entry): entry is [string, boolean] =>
+              typeof entry[1] === 'boolean',
+          ),
+        )
+      : fallbackPreferences.totalsVisibility,
     chartRange:
       value.chartRange === 7 || value.chartRange === 30 || value.chartRange === 90
         ? value.chartRange
@@ -163,10 +180,6 @@ export const normalizeUserPreferences = (
       typeof value.logStartDate === 'string'
         ? value.logStartDate
         : fallbackPreferences.logStartDate,
-    logEndDate:
-      typeof value.logEndDate === 'string'
-        ? value.logEndDate
-        : fallbackPreferences.logEndDate,
   }
 }
 

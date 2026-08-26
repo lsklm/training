@@ -346,6 +346,7 @@ const getPersonalBests = (
         : undefined
 
       return {
+        key: exercise.key,
         label: exercise.label,
         date: bestDistanceEntry?.date ?? bestPaceEntry?.date ?? '',
         items: [
@@ -396,6 +397,7 @@ const getPersonalBests = (
     )
 
     return {
+      key: exercise.key,
       label: exercise.label,
       value:
         bestEntry && getExerciseBestValue(bestEntry) > 0
@@ -443,12 +445,13 @@ const isRunningTrendRange = (value: unknown): value is RunningTrendRange =>
 const getDefaultUserPreferences = (): UserPreferences => ({
   theme: getPreferredTheme(),
   personalBestMode: 'set',
+  personalBestVisibility: {},
+  totalsVisibility: {},
   chartRange: 30,
   chartAggregation: 'day',
   runningTrendRange: 'all',
   showOnlyGoalRows: false,
   logStartDate: '',
-  logEndDate: today(),
 })
 
 const getFirstEntryDate = (sourceEntries: TrainingEntry[]) =>
@@ -515,6 +518,28 @@ const getStoredUserPreferences = (): UserPreferences => {
         candidate.personalBestMode === 'total'
           ? candidate.personalBestMode
           : defaultPreferences.personalBestMode,
+      personalBestVisibility:
+        typeof candidate.personalBestVisibility === 'object' &&
+        candidate.personalBestVisibility !== null &&
+        !Array.isArray(candidate.personalBestVisibility)
+          ? Object.fromEntries(
+              Object.entries(candidate.personalBestVisibility).filter(
+                (entry): entry is [string, boolean] =>
+                  typeof entry[1] === 'boolean',
+              ),
+            )
+          : defaultPreferences.personalBestVisibility,
+      totalsVisibility:
+        typeof candidate.totalsVisibility === 'object' &&
+        candidate.totalsVisibility !== null &&
+        !Array.isArray(candidate.totalsVisibility)
+          ? Object.fromEntries(
+              Object.entries(candidate.totalsVisibility).filter(
+                (entry): entry is [string, boolean] =>
+                  typeof entry[1] === 'boolean',
+              ),
+            )
+          : defaultPreferences.totalsVisibility,
       chartRange: isChartRange(candidate.chartRange)
         ? candidate.chartRange
         : defaultPreferences.chartRange,
@@ -532,10 +557,6 @@ const getStoredUserPreferences = (): UserPreferences => {
         typeof candidate.logStartDate === 'string'
           ? candidate.logStartDate
           : defaultPreferences.logStartDate,
-      logEndDate:
-        typeof candidate.logEndDate === 'string'
-          ? candidate.logEndDate
-          : defaultPreferences.logEndDate,
     }
   } catch {
     return defaultPreferences
@@ -636,7 +657,7 @@ function App() {
     userPreferences.showOnlyGoalRows,
   )
   const [logStartDate, setLogStartDate] = useState(userPreferences.logStartDate)
-  const [logEndDate, setLogEndDate] = useState(userPreferences.logEndDate)
+  const [logEndDate, setLogEndDate] = useState(today())
   const [logSearch, setLogSearch] = useState('')
   const [logExerciseFilter, setLogExerciseFilter] = useState('')
   const [chartRange, setChartRange] = useState<ChartRange>(
@@ -707,7 +728,6 @@ function App() {
       setSelectedRunningTrendDate(null)
       setShowOnlyGoalRows(nextUserPreferences.showOnlyGoalRows)
       setLogStartDate(nextUserPreferences.logStartDate)
-      setLogEndDate(nextUserPreferences.logEndDate)
     },
     [],
   )
@@ -890,9 +910,8 @@ function App() {
     }
 
     const firstEntryDate = getFirstEntryDate(entries)
-    const defaultEndDate = today()
 
-    if (!firstEntryDate && logEndDate) {
+    if (!firstEntryDate) {
       logDateDefaultsAppliedRef.current = true
       return
     }
@@ -904,21 +923,16 @@ function App() {
         setLogStartDate(firstEntryDate)
       }
 
-      if (!logEndDate) {
-        setLogEndDate(defaultEndDate)
-      }
-
-      if ((!logStartDate && firstEntryDate) || !logEndDate) {
+      if (!logStartDate && firstEntryDate) {
         setUserPreferences((current) => ({
           ...current,
           logStartDate: current.logStartDate || firstEntryDate,
-          logEndDate: current.logEndDate || defaultEndDate,
         }))
       }
     }, 0)
 
     return () => window.clearTimeout(defaultLogDateTimeout)
-  }, [entries, entriesReady, logEndDate, logStartDate, settingsReady])
+  }, [entries, entriesReady, logStartDate, settingsReady])
 
   useEffect(
     () => () => {
@@ -1113,8 +1127,16 @@ function App() {
   }, [configuredExerciseTypes, entries])
 
   const personalBests = useMemo<PersonalBest[]>(
-    () => getPersonalBests(entries, configuredExerciseTypes, personalBestMode),
-    [configuredExerciseTypes, entries, personalBestMode],
+    () =>
+      getPersonalBests(entries, configuredExerciseTypes, personalBestMode).filter(
+        (best) => userPreferences.personalBestVisibility[best.key] !== false,
+      ),
+    [
+      configuredExerciseTypes,
+      entries,
+      personalBestMode,
+      userPreferences.personalBestVisibility,
+    ],
   )
 
   const toggleMetric = (metricKey: string) => {
@@ -1138,15 +1160,40 @@ function App() {
     nextExerciseTypes: ExerciseType[],
     nextGoalSettings: GoalSettings,
   ) => {
+    const nextPreferences = {
+      ...nextUserPreferences,
+      theme,
+    }
+
     applyTrainingSettings(
-      nextUserPreferences,
+      nextPreferences,
       nextExerciseTypes,
       nextGoalSettings,
     )
     void persistTrainingSettings(
-      nextUserPreferences,
+      nextPreferences,
       nextExerciseTypes,
       nextGoalSettings,
+    ).catch(() => undefined)
+  }
+
+  const updateTheme = (nextTheme: Theme) => {
+    const nextUserPreferences = {
+      ...userPreferences,
+      theme: nextTheme,
+    }
+
+    setTheme(nextTheme)
+    setUserPreferences(nextUserPreferences)
+    window.localStorage.setItem(themeStorageKey, nextTheme)
+    window.localStorage.setItem(
+      userPreferencesStorageKey,
+      JSON.stringify(nextUserPreferences),
+    )
+    void persistTrainingSettings(
+      nextUserPreferences,
+      configuredExerciseTypes,
+      goalSettings,
     ).catch(() => undefined)
   }
 
@@ -1226,9 +1273,11 @@ function App() {
     <main className="app-shell">
       <AppHeader
         entryCount={entries.length}
+        theme={theme}
         importInputRef={importInputRef}
         importEntries={importEntries}
         exportEntries={exportEntries}
+        setTheme={updateTheme}
         openAdmin={() => startAdmin()}
       />
 
@@ -1246,6 +1295,7 @@ function App() {
         personalBestMode={personalBestMode}
         exerciseTypes={configuredExerciseTypes}
         periodTotals={periodTotals}
+        totalsVisibility={userPreferences.totalsVisibility}
         focusSiblingControl={focusSiblingControl}
         setPersonalBestMode={setPersonalBestMode}
         scrollToLogDate={scrollToLogDate}

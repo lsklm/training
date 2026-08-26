@@ -1,5 +1,5 @@
 .table-scroll {
-  overflow-x: auto;
+  overflow: visible;
   border-radius: 8px;
   background: var(--card-bg);
 }
@@ -21,17 +21,21 @@
 }
 
 .entry-table th {
+  border-bottom: 0;
   background: var(--chip-bg);
   color: var(--muted);
   font-size: 11px;
   font-weight: 800;
   position: sticky;
   top: 0;
+  z-index: 3;
   text-transform: uppercase;
 }
 
 .entry-table thead tr:nth-child(2) th {
+  background: var(--header-subrow-bg);
   top: 31px;
+  z-index: 2;
 }
 
 .entry-table th[rowspan='2'] {
@@ -42,12 +46,8 @@
   width: 112px;
 }
 
-.entry-table .actions-column {
-  width: 76px;
-  text-align: center;
-}
-
 .entry-table .note-cell {
+  position: relative;
   min-width: 150px;
   max-width: 240px;
   color: var(--muted);
@@ -88,7 +88,54 @@
   font-variant-numeric: tabular-nums;
 }
 
+.entry-table th.numeric .sort-header-button {
+  justify-content: flex-end;
+}
+
+.sort-header-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  box-shadow: none;
+  cursor: pointer;
+  font: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  letter-spacing: inherit;
+  padding: 0;
+  text-align: inherit;
+  text-transform: inherit;
+}
+
+.sort-header-button:hover,
+.sort-header-button:focus-visible {
+  background: transparent;
+  color: var(--text-h);
+  outline: none;
+}
+
+.sort-header-button:focus-visible {
+  box-shadow: 0 0 0 2px var(--accent-bg);
+}
+
+.sort-header-button svg {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2.5;
+}
+
 .entry-table th.distance-time-group-header {
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--border) 70%, var(--text-h));
   padding-inline: 8px;
   text-align: center;
 }
@@ -159,8 +206,22 @@
 
 .row-actions {
   display: flex;
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  z-index: 3;
   justify-content: center;
   gap: 6px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.14s ease;
+  transform: translateY(-50%);
+}
+
+.entry-table tbody tr:hover .row-actions,
+.entry-table tbody tr:focus-within .row-actions {
+  opacity: 1;
+  pointer-events: auto;
 }
 
 .row-actions button {

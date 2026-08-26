@@ -23,6 +23,7 @@ type SummaryPanelsProps = {
     lastYear: PeriodTotals
     all: PeriodTotals
   }
+  totalsVisibility: Record<string, boolean>
   focusSiblingControl: (
     event: ReactKeyboardEvent<Element>,
     selector: string,
@@ -37,15 +38,18 @@ export function SummaryPanels({
   personalBestMode,
   exerciseTypes,
   periodTotals,
+  totalsVisibility,
   focusSiblingControl,
   setPersonalBestMode,
   scrollToLogDate,
 }: SummaryPanelsProps) {
   const distanceTimeExercises = exerciseTypes.filter(
-    (exercise) => exercise.kind === 'distanceTime',
+    (exercise) =>
+      exercise.kind === 'distanceTime' && totalsVisibility[exercise.key] !== false,
   )
   const countExercises = getNonRunningExerciseTypes(exerciseTypes).filter(
-    (exercise) => exercise.kind !== 'distanceTime',
+    (exercise) =>
+      exercise.kind !== 'distanceTime' && totalsVisibility[exercise.key] !== false,
   )
 
   return (
@@ -137,16 +141,31 @@ export function SummaryPanels({
                 }
 
                 return [
-                  <div key={`${exercise.key}-distance`}>
-                    <dt>{exercise.label} distance</dt>
+                  <div
+                    className="totals-distance-time-heading"
+                    key={`${exercise.key}-heading`}
+                  >
+                    <dt>{exercise.label}</dt>
+                  </div>,
+                  <div
+                    className="totals-distance-time-metric"
+                    key={`${exercise.key}-distance`}
+                  >
+                    <dt>Distance</dt>
                     <dd>{formatStatValue(totals.distance, 'km')}</dd>
                   </div>,
-                  <div key={`${exercise.key}-time`}>
-                    <dt>{exercise.label} time</dt>
+                  <div
+                    className="totals-distance-time-metric"
+                    key={`${exercise.key}-time`}
+                  >
+                    <dt>Time</dt>
                     <dd>{formatDurationSeconds(totals.runTimeSeconds)}</dd>
                   </div>,
-                  <div key={`${exercise.key}-pace`}>
-                    <dt>{exercise.label} pace</dt>
+                  <div
+                    className="totals-distance-time-metric"
+                    key={`${exercise.key}-pace`}
+                  >
+                    <dt>Pace</dt>
                     <dd>
                       {totals.distance > 0 && totals.runTimeSeconds > 0
                         ? `${formatDurationSeconds(
