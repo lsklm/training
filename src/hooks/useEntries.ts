@@ -105,12 +105,17 @@ export function useEntries() {
     }
   }
 
+  const replaceEntries = (nextEntries: TrainingEntry[]) => {
+    setEntries(summarizeEntries(nextEntries))
+  }
+
   return {
     entries,
     entriesReady,
     loadError,
     saveStatus,
     saveEntries,
+    replaceEntries,
     setSaveStatus,
   }
 }

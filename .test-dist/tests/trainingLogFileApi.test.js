@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { createTrainingLogFileApi } from '../trainingLogFileApi.js';
+import { createTrainingLogBackupApi, createTrainingLogFileApi, } from '../trainingLogFileApi.js';
 const createMockRequest = (method, body = '', headers = {}) => {
     const request = new EventEmitter();
     request.method = method;
@@ -41,6 +41,33 @@ const callApi = async (method, body = '', options = {}) => {
         }
         const request = createMockRequest(method, body, options.headers);
         await createTrainingLogFileApi(dataFilePath)(request, response);
+        return {
+            dataFilePath,
+            tempDir,
+            response,
+            json: response.body ? JSON.parse(response.body) : null,
+        };
+    }
+    catch (error) {
+        await rm(tempDir, { recursive: true, force: true });
+        throw error;
+    }
+};
+const callBackupApi = async (method, body = '', options = {}) => {
+    const tempDir = await mkdtemp(join(tmpdir(), 'training-log-backup-api-'));
+    const dataFilePath = join(tempDir, 'training-log.json');
+    const response = createMockResponse();
+    try {
+        if (options.initialData !== undefined) {
+            await writeFile(dataFilePath, `${JSON.stringify(options.initialData, null, 2)}\n`);
+        }
+        if (options.backups) {
+            const backupDir = join(tempDir, 'backups');
+            await mkdir(backupDir, { recursive: true });
+            await Promise.all(Object.entries(options.backups).map(([fileName, content]) => writeFile(join(backupDir, fileName), `${JSON.stringify(content, null, 2)}\n`)));
+        }
+        const request = createMockRequest(method, body);
+        await createTrainingLogBackupApi(dataFilePath)(request, response);
         return {
             dataFilePath,
             tempDir,
@@ -230,6 +257,90 @@ test('API middleware creates timestamped backup before backup-enabled writes', a
         assert.deepEqual(savedEntries, {
             schemaVersion: 3,
             entries: nextEntries,
+        });
+    }
+    finally {
+        await cleanupApiCall(apiCall);
+    }
+});
+test('backup API lists timestamped backups newest first', async () => {
+    const apiCall = await callBackupApi('GET', '', {
+        backups: {
+            'training-log-20260825090000000-import.json': [
+                { id: 'older', date: '2026-08-25' },
+            ],
+            'training-log-20260826090000000-clear.json': [
+                { id: 'newer', date: '2026-08-26' },
+            ],
+            'notes.txt': [],
+        },
+    });
+    try {
+        assert.equal(apiCall.response.statusCode, 200);
+        assert.deepEqual(apiCall.json.map((backup) => ({
+            fileName: backup.fileName,
+            reason: backup.reason,
+        })), [
+            {
+                fileName: 'training-log-20260826090000000-clear.json',
+                reason: 'clear',
+            },
+            {
+                fileName: 'training-log-20260825090000000-import.json',
+                reason: 'import',
+            },
+        ]);
+    }
+    finally {
+        await cleanupApiCall(apiCall);
+    }
+});
+test('backup API restores a backup and protects current data first', async () => {
+    const currentEntries = [
+        {
+            id: 'current',
+            date: '2026-08-26',
+            exercises: { pushUps: 20 },
+        },
+    ];
+    const restoredEntries = [
+        {
+            id: 'restored',
+            date: '2026-08-25',
+            exercises: { pullUps: 5 },
+        },
+    ];
+    const apiCall = await callBackupApi('POST', JSON.stringify({
+        fileName: 'training-log-20260825090000000-import.json',
+    }), {
+        initialData: currentEntries,
+        backups: {
+            'training-log-20260825090000000-import.json': restoredEntries,
+        },
+    });
+    try {
+        const backupFiles = await readdir(join(apiCall.tempDir, 'backups'));
+        const restoreBackupFile = backupFiles.find((fileName) => /-restore\.json$/.test(fileName));
+        const savedLog = JSON.parse(await readFile(apiCall.dataFilePath, 'utf8'));
+        assert.equal(apiCall.response.statusCode, 200);
+        assert.deepEqual(apiCall.json, [
+            {
+                id: 'restored',
+                date: '2026-08-25',
+                exercises: { pullUps: { total: 5 } },
+            },
+        ]);
+        assert.ok(restoreBackupFile);
+        assert.deepEqual(JSON.parse(await readFile(join(apiCall.tempDir, 'backups', restoreBackupFile), 'utf8')), currentEntries);
+        assert.deepEqual(savedLog, {
+            schemaVersion: 3,
+            entries: [
+                {
+                    id: 'restored',
+                    date: '2026-08-25',
+                    exercises: { pullUps: { total: 5 } },
+                },
+            ],
         });
     }
     finally {

@@ -23,7 +23,16 @@ type PutRequest = {
 const setupFetch = (initialEntries: TrainingEntry[] = []) => {
   const putRequests: PutRequest[] = []
 
-  globalThis.fetch = async (_input, init) => {
+  globalThis.fetch = async (input, init) => {
+    const url = String(input)
+
+    if (url.endsWith('/api/backups') && !init?.method) {
+      return new Response(JSON.stringify([]), {
+        headers: { 'Content-Type': 'application/json' },
+        status: 200,
+      })
+    }
+
     if (init?.method === 'PUT') {
       const headers = new Headers(init.headers)
       const body = JSON.parse(String(init.body)) as unknown
@@ -438,12 +447,12 @@ test('running trend can be limited to one year', async () => {
   await renderApp([
     {
       id: 'old-run',
-      date: '2025-08-23',
+      date: '2025-08-25',
       running: { distanceKm: 5, time: '25:00' },
     },
     {
       id: 'year-run',
-      date: '2025-08-24',
+      date: '2025-08-26',
       running: { distanceKm: 6, time: '30:00' },
     },
     {
@@ -610,6 +619,34 @@ test('component flow exports the current log as a versioned JSON backup', async 
     URL.revokeObjectURL = originalRevokeObjectUrl
     HTMLAnchorElement.prototype.click = originalAnchorClick
   }
+})
+
+test('settings data tab clears all entries with a backup', async () => {
+  const user = userEvent.setup()
+  const { putRequests } = await renderApp([
+    {
+      id: 'entry-1',
+      date: '2026-08-12',
+      exercises: { pushUps: { total: 20, sets: [20] } },
+    },
+  ])
+
+  await user.click(screen.getByRole('button', { name: /Open settings/i }))
+  const settingsDialog = await screen.findByRole('dialog', { name: /Settings/i })
+
+  await user.click(within(settingsDialog).getByRole('tab', { name: /Data/i }))
+  await user.click(
+    within(settingsDialog).getByRole('button', { name: /Clear all data/i }),
+  )
+  await user.click(
+    within(settingsDialog).getByRole('button', { name: /Confirm clear all/i }),
+  )
+
+  await screen.findByText(/No saved entries yet/i)
+
+  const clearRequest = putRequests.at(-1)
+  assert.equal(clearRequest?.headers.get('x-training-log-backup-reason'), 'clear')
+  assert.deepEqual(clearRequest?.body, [])
 })
 
 test('personal bests default to best set and can switch to best total', async () => {

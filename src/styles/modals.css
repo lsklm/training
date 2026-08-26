@@ -5,6 +5,8 @@
   display: grid;
   place-items: center;
   background: rgba(15, 23, 42, 0.42);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
   padding: 20px;
 }
 
@@ -568,4 +570,116 @@
   color: var(--danger);
   font-size: 13px;
   font-weight: 650;
+}
+
+.admin-data-groups {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.4fr) minmax(0, 0.9fr);
+  align-items: start;
+  gap: 12px;
+}
+
+.admin-data-group {
+  display: grid;
+  align-self: start;
+  gap: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--table-hover);
+  padding: 12px;
+}
+
+.admin-data-group h4,
+.admin-data-group p {
+  margin: 0;
+}
+
+.admin-data-group h4 {
+  color: var(--text-h);
+  font-size: 12px;
+}
+
+.admin-data-group p,
+.admin-backup-row span {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.admin-data-actions,
+.admin-clear-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.admin-data-actions button,
+.admin-clear-confirm button,
+.admin-backup-row button,
+.danger-zone > button {
+  min-height: 34px;
+  padding: 6px 12px;
+}
+
+.admin-data-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.admin-data-refresh-button {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  min-height: 34px;
+  padding: 0;
+  line-height: 1;
+}
+
+.admin-data-refresh-button svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+
+.admin-backup-list {
+  display: grid;
+  max-height: min(320px, calc(100vh - 430px));
+  overflow: auto;
+  gap: 8px;
+}
+
+.admin-backup-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card-bg);
+  padding: 8px;
+}
+
+.admin-backup-row div {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.admin-backup-row strong {
+  overflow: hidden;
+  color: var(--text-h);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.danger-zone {
+  border-color: color-mix(in srgb, var(--danger) 45%, var(--border));
 }

@@ -1,10 +1,44 @@
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import {
+  mkdir,
+  readFile,
+  readdir,
+  rename,
+  rm,
+  stat,
+  writeFile,
+} from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 
-export type BackupReason = 'import' | 'delete'
+export type BackupReason = 'import' | 'delete' | 'clear' | 'restore'
+
+export type TrainingLogBackup = {
+  fileName: string
+  reason: BackupReason
+  createdAt: string
+  size: number
+}
 
 const getBackupTimestamp = () =>
   new Date().toISOString().replace(/\D/g, '').slice(0, 17)
+
+const backupFilePattern =
+  /^training-log-(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})(\d{3})-(import|delete|clear|restore)\.json$/
+
+const getBackupDirectory = (dataFilePath: string) =>
+  join(dirname(dataFilePath), 'backups')
+
+const getBackupCreatedAt = (fileName: string) => {
+  const match = backupFilePattern.exec(fileName)
+
+  if (!match) {
+    return null
+  }
+
+  return `${match[1]}-${match[2]}-${match[3]}T${match[4]}:${match[5]}:${match[6]}.${match[7]}Z`
+}
+
+export const isTrainingLogBackupFileName = (fileName: string) =>
+  backupFilePattern.test(fileName)
 
 export const writeBackup = async (
   dataFilePath: string,
@@ -16,7 +50,7 @@ export const writeBackup = async (
     return null
   }
 
-  const backupDirectory = join(dirname(dataFilePath), 'backups')
+  const backupDirectory = getBackupDirectory(dataFilePath)
   const backupFilePath = join(
     backupDirectory,
     `training-log-${getBackupTimestamp()}-${reason}.json`,
@@ -26,6 +60,44 @@ export const writeBackup = async (
   await writeFile(backupFilePath, currentData)
 
   return backupFilePath
+}
+
+export const listBackups = async (
+  dataFilePath: string,
+): Promise<TrainingLogBackup[]> => {
+  const backupDirectory = getBackupDirectory(dataFilePath)
+  const fileNames = await readdir(backupDirectory).catch(() => [])
+  const backups = await Promise.all(
+    fileNames.flatMap((fileName) => {
+      const match = backupFilePattern.exec(fileName)
+      const createdAt = getBackupCreatedAt(fileName)
+
+      if (!match || !createdAt) {
+        return []
+      }
+
+      return [
+        stat(join(backupDirectory, fileName)).then((fileStat) => ({
+          fileName,
+          reason: match[8] as BackupReason,
+          createdAt,
+          size: fileStat.size,
+        })),
+      ]
+    }),
+  )
+
+  return backups.sort((firstBackup, secondBackup) =>
+    secondBackup.fileName.localeCompare(firstBackup.fileName),
+  )
+}
+
+export const readBackup = async (dataFilePath: string, fileName: string) => {
+  if (!isTrainingLogBackupFileName(fileName)) {
+    throw new Error('Invalid backup file name.')
+  }
+
+  return readFile(join(getBackupDirectory(dataFilePath), fileName), 'utf8')
 }
 
 export const writeFileAtomic = async (filePath: string, data: string) => {

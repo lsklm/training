@@ -14,6 +14,7 @@ import {
   parseDurationSeconds,
   parseEntryDate,
   summarizeEntries,
+  validateTrainingLogFile,
 } from './trainingData.js'
 import type { ExerciseType, TrainingEntry } from './trainingData.js'
 import {
@@ -82,6 +83,7 @@ const userPreferencesStorageKey = 'training-log:user-preferences'
 const exerciseSettingsStorageKey = 'training-log:exercise-types'
 const goalSettingsStorageKey = 'training-log:goal-settings'
 const settingsApiPath = '/api/settings'
+const backupsApiPath = '/api/backups'
 
 const syncExerciseTypes = (nextExerciseTypes: ExerciseType[]) => {
   exerciseTypes.splice(0, exerciseTypes.length, ...nextExerciseTypes)
@@ -617,6 +619,7 @@ function App() {
     loadError,
     saveStatus,
     saveEntries,
+    replaceEntries,
     setSaveStatus,
   } = useEntries()
   const [userPreferences, setUserPreferences] = useState<UserPreferences>(
@@ -1197,6 +1200,48 @@ function App() {
     ).catch(() => undefined)
   }
 
+  const restoreBackup = async (fileName: string) => {
+    setSaveStatus({
+      type: 'saving',
+      message: 'Creating backup and restoring selected backup...',
+    })
+
+    try {
+      const response = await fetch(backupsApiPath, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fileName }),
+      })
+
+      if (!response.ok) {
+        throw new Error('Unable to restore backup.')
+      }
+
+      const restoredEntries = validateTrainingLogFile(await response.json())
+
+      if (typeof restoredEntries === 'string') {
+        throw new Error(restoredEntries)
+      }
+
+      replaceEntries(restoredEntries)
+      setSaveStatus({
+        type: 'saved',
+        message: 'Restored backup to data/training-log.json.',
+      })
+    } catch {
+      setSaveStatus({
+        type: 'error',
+        message: 'Could not restore the selected backup.',
+      })
+    }
+  }
+
+  const clearAllEntries = () => {
+    void saveEntries([], {
+      backupReason: 'clear',
+    })
+  }
+
   const startAdmin = (initialTab: AdminSettingsTab = 'preferences') => {
     openAdmin()
     setAdminInitialTab(initialTab)
@@ -1395,8 +1440,13 @@ function App() {
           initialTab={adminInitialTab}
           chartAggregations={chartAggregations}
           chartRanges={chartRanges}
+          entryCount={entries.length}
           adminModalRef={adminModalRef}
           adminCloseButtonRef={adminCloseButtonRef}
+          exportEntries={exportEntries}
+          importEntries={importEntries}
+          restoreBackup={restoreBackup}
+          clearAllEntries={clearAllEntries}
           closeAdmin={closeAdmin}
           saveTrainingSettings={saveTrainingSettings}
         />

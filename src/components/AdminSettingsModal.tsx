@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import type {
+  ChangeEvent,
   DragEvent,
   FormEvent,
   KeyboardEvent,
@@ -16,6 +17,7 @@ import type {
   GoalSettings,
   PersonalBestMode,
   RunningTrendRange,
+  TrainingLogBackup,
   UserPreferences,
 } from '../appTypes.js'
 
@@ -26,8 +28,13 @@ type AdminSettingsModalProps = {
   initialTab: AdminSettingsTab
   chartAggregations: Array<{ label: string; value: ChartAggregation }>
   chartRanges: ChartRange[]
+  entryCount: number
   adminModalRef: MutableRefObject<HTMLElement | null>
   adminCloseButtonRef: MutableRefObject<HTMLButtonElement | null>
+  exportEntries: () => void
+  importEntries: (event: ChangeEvent<HTMLInputElement>) => void
+  restoreBackup: (fileName: string) => Promise<void>
+  clearAllEntries: () => void
   closeAdmin: () => void
   saveTrainingSettings: (
     userPreferences: UserPreferences,
@@ -36,7 +43,7 @@ type AdminSettingsModalProps = {
   ) => void
 }
 
-export type AdminSettingsTab = 'preferences' | 'exercises' | 'goals'
+export type AdminSettingsTab = 'preferences' | 'exercises' | 'goals' | 'data'
 
 const createExerciseKey = (label: string, existingKeys: Set<string>) => {
   const baseKey =
@@ -80,6 +87,23 @@ const logRowOptions = [
   { label: 'Goals', value: true },
 ]
 
+const formatBackupReason = (reason: TrainingLogBackup['reason']) =>
+  reason.charAt(0).toUpperCase() + reason.slice(1)
+
+const formatBackupDate = (createdAt: string) =>
+  new Intl.DateTimeFormat(undefined, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }).format(new Date(createdAt))
+
+const formatFileSize = (size: number) => {
+  if (size < 1024) {
+    return `${size} B`
+  }
+
+  return `${(size / 1024).toFixed(1)} KB`
+}
+
 export function AdminSettingsModal({
   exerciseTypes,
   goalSettings,
@@ -87,8 +111,13 @@ export function AdminSettingsModal({
   initialTab,
   chartAggregations,
   chartRanges,
+  entryCount,
   adminModalRef,
   adminCloseButtonRef,
+  exportEntries,
+  importEntries,
+  restoreBackup,
+  clearAllEntries,
   closeAdmin,
   saveTrainingSettings,
 }: AdminSettingsModalProps) {
@@ -112,7 +141,52 @@ export function AdminSettingsModal({
     useState<ExerciseKind>('sets')
   const [activeTab, setActiveTab] = useState<AdminSettingsTab>(initialTab)
   const [draggedExerciseKey, setDraggedExerciseKey] = useState('')
+  const [backups, setBackups] = useState<TrainingLogBackup[]>([])
+  const [backupsLoading, setBackupsLoading] = useState(false)
+  const [backupError, setBackupError] = useState('')
+  const [restoreFileName, setRestoreFileName] = useState('')
+  const [clearConfirmOpen, setClearConfirmOpen] = useState(false)
   const [error, setError] = useState('')
+  const dataImportInputRef = useRef<HTMLInputElement | null>(null)
+
+  const loadBackups = useCallback(async () => {
+    setBackupsLoading(true)
+    setBackupError('')
+
+    try {
+      const response = await fetch('/api/backups')
+
+      if (!response.ok) {
+        throw new Error('Unable to load backups.')
+      }
+
+      setBackups((await response.json()) as TrainingLogBackup[])
+    } catch {
+      setBackupError('Could not load backups.')
+    } finally {
+      setBackupsLoading(false)
+    }
+  }, [])
+
+  const restoreSelectedBackup = useCallback(async (fileName: string) => {
+    setRestoreFileName(fileName)
+    setBackupError('')
+
+    try {
+      await restoreBackup(fileName)
+      await loadBackups()
+    } finally {
+      setRestoreFileName('')
+    }
+  }, [loadBackups, restoreBackup])
+
+  const selectTab = (tab: AdminSettingsTab) => {
+    setActiveTab(tab)
+
+    if (tab === 'data') {
+      void loadBackups()
+    }
+  }
 
   const updateDraftExercise = (
     exerciseKey: string,
@@ -449,6 +523,7 @@ export function AdminSettingsModal({
               { key: 'preferences' as const, label: 'Preferences' },
               { key: 'exercises' as const, label: 'Exercises' },
               { key: 'goals' as const, label: 'Goals' },
+              { key: 'data' as const, label: 'Data' },
             ].map((tab) => (
               <button
                 type="button"
@@ -458,7 +533,7 @@ export function AdminSettingsModal({
                 aria-selected={activeTab === tab.key}
                 className={activeTab === tab.key ? 'active' : ''}
                 key={tab.key}
-                onClick={() => setActiveTab(tab.key)}
+                onClick={() => selectTab(tab.key)}
               >
                 {tab.label}
               </button>
@@ -937,6 +1012,142 @@ export function AdminSettingsModal({
                   ))}
                 </div>
               )}
+            </section>
+          )}
+
+          {activeTab === 'data' && (
+            <section
+              className="admin-settings-section"
+              id="admin-data-panel"
+              role="tabpanel"
+              aria-labelledby="admin-data-tab"
+            >
+              <div className="admin-data-groups">
+                <section
+                  className="admin-data-group"
+                  aria-labelledby="json-data-title"
+                >
+                  <h4 id="json-data-title">JSON</h4>
+                  <p>{entryCount} saved {entryCount === 1 ? 'entry' : 'entries'}</p>
+                  <div className="admin-data-actions">
+                    <button
+                      type="button"
+                      onClick={exportEntries}
+                      disabled={entryCount === 0}
+                    >
+                      Export JSON
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => dataImportInputRef.current?.click()}
+                    >
+                      Import JSON
+                    </button>
+                    <input
+                      ref={dataImportInputRef}
+                      className="visually-hidden"
+                      type="file"
+                      accept="application/json,.json"
+                      onChange={importEntries}
+                    />
+                  </div>
+                </section>
+
+                <section
+                  className="admin-data-group"
+                  aria-labelledby="backup-data-title"
+                >
+                  <div className="admin-data-heading">
+                    <h4 id="backup-data-title">Backups</h4>
+                    <button
+                      type="button"
+                      className="icon-button admin-data-refresh-button"
+                      aria-label="Refresh backups"
+                      title="Refresh backups"
+                      onClick={() => void loadBackups()}
+                      disabled={backupsLoading}
+                    >
+                      <svg viewBox="0 0 24 24" role="presentation" aria-hidden="true">
+                        <path d="M21 12a9 9 0 0 1-15.4 6.4L3 16" />
+                        <path d="M3 21v-5h5" />
+                        <path d="M3 12a9 9 0 0 1 15.4-6.4L21 8" />
+                        <path d="M21 3v5h-5" />
+                      </svg>
+                    </button>
+                  </div>
+                  {backupsLoading && <p>Loading backups...</p>}
+                  {backupError && <p role="alert">{backupError}</p>}
+                  {!backupsLoading && backups.length === 0 && (
+                    <p>No backups found.</p>
+                  )}
+                  {backups.length > 0 && (
+                    <div className="admin-backup-list">
+                      {backups.map((backup) => (
+                        <div className="admin-backup-row" key={backup.fileName}>
+                          <div>
+                            <strong>{formatBackupDate(backup.createdAt)}</strong>
+                            <span>
+                              {formatBackupReason(backup.reason)} &middot; {formatFileSize(backup.size)}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void restoreSelectedBackup(backup.fileName)
+                            }
+                            disabled={restoreFileName !== ''}
+                          >
+                            {restoreFileName === backup.fileName
+                              ? 'Restoring'
+                              : 'Restore'}
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
+
+                <section
+                  className="admin-data-group danger-zone"
+                  aria-labelledby="clear-data-title"
+                >
+                  <h4 id="clear-data-title">Clear All</h4>
+                  <p>
+                    This creates a backup first, then removes every log entry.
+                  </p>
+                  {clearConfirmOpen ? (
+                    <div className="admin-clear-confirm">
+                      <button
+                        type="button"
+                        className="danger-button"
+                        onClick={() => {
+                          clearAllEntries()
+                          setClearConfirmOpen(false)
+                          void loadBackups()
+                        }}
+                      >
+                        Confirm clear all
+                      </button>
+                      <button
+                        type="button"
+                        className="secondary-button"
+                        onClick={() => setClearConfirmOpen(false)}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      className="danger-button"
+                      onClick={() => setClearConfirmOpen(true)}
+                      disabled={entryCount === 0}
+                    >
+                      Clear all data
+                    </button>
+                  )}
+                </section>
+              </div>
             </section>
           )}
 

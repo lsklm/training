@@ -1,7 +1,10 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { resolve } from 'node:path'
-import { createTrainingLogFileApi } from './trainingLogFileApi.js'
+import {
+  createTrainingLogBackupApi,
+  createTrainingLogFileApi,
+} from './trainingLogFileApi.js'
 import { createSettingsFileApi } from './settingsFileApi.js'
 
 const dataFilePath = resolve(import.meta.dirname, 'data/training-log.json')
@@ -15,6 +18,7 @@ export default defineConfig({
       name: 'training-log-file-api',
       configureServer(server) {
         server.middlewares.use('/api/entries', createTrainingLogFileApi(dataFilePath))
+        server.middlewares.use('/api/backups', createTrainingLogBackupApi(dataFilePath))
         server.middlewares.use('/api/settings', createSettingsFileApi(settingsFilePath))
       },
     },

@@ -30,6 +30,9 @@
   --light-chart-crunches: #6366f1;
   --light-chart-pullups: #7c3aed;
   --light-button-text: #ffffff;
+  --light-scrollbar-thumb: #b9c7da;
+  --light-scrollbar-thumb-hover: #94a3b8;
+  --light-scrollbar-track: #edf2fb;
   --light-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
   --light-shadow-md: 0 14px 36px rgba(15, 23, 42, 0.08);
 
@@ -64,6 +67,9 @@
   --dark-chart-crunches: #a5b4fc;
   --dark-chart-pullups: #c084fc;
   --dark-button-text: #0f172a;
+  --dark-scrollbar-thumb: #475569;
+  --dark-scrollbar-thumb-hover: #64748b;
+  --dark-scrollbar-track: #111827;
   --dark-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
   --dark-shadow-md: 0 18px 40px rgba(0, 0, 0, 0.32);
 
@@ -105,6 +111,9 @@
   --chart-crunches: var(--light-chart-crunches);
   --chart-pullups: var(--light-chart-pullups);
   --button-text: var(--light-button-text);
+  --scrollbar-thumb: var(--light-scrollbar-thumb);
+  --scrollbar-thumb-hover: var(--light-scrollbar-thumb-hover);
+  --scrollbar-track: var(--light-scrollbar-track);
   --shadow-sm: var(--light-shadow-sm);
   --shadow-md: var(--light-shadow-md);
 }
@@ -135,6 +144,9 @@
     --chart-crunches: var(--dark-chart-crunches);
     --chart-pullups: var(--dark-chart-pullups);
     --button-text: var(--dark-button-text);
+    --scrollbar-thumb: var(--dark-scrollbar-thumb);
+    --scrollbar-thumb-hover: var(--dark-scrollbar-thumb-hover);
+    --scrollbar-track: var(--dark-scrollbar-track);
     --shadow-sm: var(--dark-shadow-sm);
     --shadow-md: var(--dark-shadow-md);
   }
@@ -165,8 +177,36 @@
   --chart-crunches: var(--dark-chart-crunches);
   --chart-pullups: var(--dark-chart-pullups);
   --button-text: var(--dark-button-text);
+  --scrollbar-thumb: var(--dark-scrollbar-thumb);
+  --scrollbar-thumb-hover: var(--dark-scrollbar-thumb-hover);
+  --scrollbar-track: var(--dark-scrollbar-track);
   --shadow-sm: var(--dark-shadow-sm);
   --shadow-md: var(--dark-shadow-md);
+}
+
+* {
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  scrollbar-width: thin;
+}
+
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+*::-webkit-scrollbar-track {
+  background: var(--scrollbar-track);
+  border-radius: 999px;
+}
+
+*::-webkit-scrollbar-thumb {
+  border: 2px solid var(--scrollbar-track);
+  border-radius: 999px;
+  background: var(--scrollbar-thumb);
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb-hover);
 }
 
 body {

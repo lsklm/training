@@ -1,21 +1,8 @@
 # TODO
 
-## Product
-
-- Add a small entry template or repeat-last-entry action for common workouts.
-- Add optional bodyweight or effort/RPE fields if progress tracking needs more context.
-
 ## Admin / Settings
 
-- Add Data settings for JSON export/import, backup list/restore, and a clear-all flow with backup protection.
-
-## Charts
-
-- Add chart export as PNG or CSV for reports.
-
-## Accessibility
-
-- Add screen-reader summaries for both charts.
+- Create login screen to protect data.
 
 ## Technical
 
