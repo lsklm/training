@@ -21,6 +21,11 @@
   min-width: 0;
 }
 
+.form-grid input,
+.form-grid select {
+  max-width: 100%;
+}
+
 label {
   display: grid;
   gap: 6px;
