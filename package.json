@@ -9,6 +9,7 @@
     "lint": "eslint .",
     "screenshots": "node scripts/capture-regression-screenshots.js",
     "test": "tsc -p tsconfig.test.json && node --import ./.test-dist/tests/ignoreCssImports.js --test .test-dist/tests/*.test.js",
+    "deploy": "node scripts/deploy.js",
     "preview": "vite preview"
   },
   "dependencies": {

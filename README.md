@@ -88,6 +88,47 @@ TRAINING_LOG_SECURE_COOKIE=true
 
 When this variable is not set, authentication is disabled for local development. Set `TRAINING_LOG_SECURE_COOKIE=true` when serving only over HTTPS.
 
+## Deployment
+
+Deploy the current branch to `training.kuvaja.ee` with:
+
+```bash
+npm run deploy
+```
+
+The deploy script builds locally, pushes the current branch to `origin`, then SSHes to `kuvaja` and updates:
+
+```text
+~/domeenid/www.kuvaja.ee/training
+```
+
+In the Zone PM2 form, use:
+
+```text
+Application name: training
+Script or PM2 JSON: domeenid/www.kuvaja.ee/training/pm2.json
+```
+
+The PM2 JSON runs `pm2-start.js` from the deployed app directory. The start script loads `.env`, respects the server-provided `PORT` when available, and serves the production build with `npm run preview`.
+
+Configuration defaults:
+
+```text
+DEPLOY_REPO=git@github.com:lsklm/training.git
+DEPLOY_REMOTE=origin
+DEPLOY_HOST=kuvaja
+DEPLOY_PATH=$HOME/domeenid/www.kuvaja.ee/training
+```
+
+Optional controls:
+
+```text
+DEPLOY_BRANCH=main
+DEPLOY_SKIP_PUSH=true
+DEPLOY_ALLOW_DIRTY=true
+DEPLOY_RESTART_COMMAND='pm2 restart training'
+```
+
 ## Backups
 
 Use the `Export JSON` button in Settings > Data to download the current entries as a backup file named like:

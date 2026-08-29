@@ -1,0 +1,12 @@
+{
+  "apps": [
+    {
+      "name": "training",
+      "cwd": "/data01/virt13244/domeenid/www.kuvaja.ee/training",
+      "script": "pm2-start.js",
+      "env": {
+        "NODE_ENV": "production"
+      }
+    }
+  ]
+}
