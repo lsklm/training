@@ -38,6 +38,7 @@ type AdminSettingsModalProps = {
   importSettings: (file: File) => Promise<TrainingSettingsFile | null>
   restoreBackup: (fileName: string) => Promise<void>
   createManualBackup: () => Promise<TrainingLogBackup[] | null>
+  deleteBackup: (fileName: string) => Promise<TrainingLogBackup[] | null>
   clearAllEntries: () => void
   onUnauthorized: () => void
   closeAdmin: () => void
@@ -126,6 +127,7 @@ export function AdminSettingsModal({
   importSettings,
   restoreBackup,
   createManualBackup,
+  deleteBackup,
   clearAllEntries,
   onUnauthorized,
   closeAdmin,
@@ -155,6 +157,8 @@ export function AdminSettingsModal({
   const [backupsLoading, setBackupsLoading] = useState(false)
   const [backupError, setBackupError] = useState('')
   const [restoreFileName, setRestoreFileName] = useState('')
+  const [deleteFileName, setDeleteFileName] = useState('')
+  const [deleteConfirmFileName, setDeleteConfirmFileName] = useState('')
   const [manualBackupSaving, setManualBackupSaving] = useState(false)
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false)
   const [error, setError] = useState('')
@@ -232,6 +236,24 @@ export function AdminSettingsModal({
       setManualBackupSaving(false)
     }
   }, [createManualBackup])
+
+  const deleteSelectedBackup = useCallback(async (fileName: string) => {
+    setDeleteFileName(fileName)
+    setBackupError('')
+
+    try {
+      const nextBackups = await deleteBackup(fileName)
+
+      if (nextBackups) {
+        setBackups(nextBackups)
+      }
+      setDeleteConfirmFileName('')
+    } catch {
+      setBackupError('Could not delete backup.')
+    } finally {
+      setDeleteFileName('')
+    }
+  }, [deleteBackup])
 
   const importSettingsFile = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
@@ -1143,13 +1165,13 @@ export function AdminSettingsModal({
                         onClick={exportEntries}
                         disabled={entryCount === 0}
                       >
-                        Export JSON
+                        Export
                       </button>
                       <button
                         type="button"
                         onClick={() => dataImportInputRef.current?.click()}
                       >
-                        Import JSON
+                        Import
                       </button>
                       <input
                         ref={dataImportInputRef}
@@ -1169,13 +1191,13 @@ export function AdminSettingsModal({
                     <p>Export or replace preferences, exercises, and goals.</p>
                     <div className="admin-data-actions">
                       <button type="button" onClick={exportSettings}>
-                        Export Settings
+                        Export
                       </button>
                       <button
                         type="button"
                         onClick={() => settingsImportInputRef.current?.click()}
                       >
-                        Import Settings
+                        Import
                       </button>
                       <input
                         ref={settingsImportInputRef}
@@ -1196,29 +1218,32 @@ export function AdminSettingsModal({
                 >
                   <div className="admin-data-heading">
                     <h4 id="backup-data-title">Backups</h4>
-                    <button
-                      type="button"
-                      className="icon-button admin-data-refresh-button"
-                      aria-label="Refresh backups"
-                      title="Refresh backups"
-                      onClick={() => void loadBackups()}
-                      disabled={backupsLoading}
-                    >
-                      <svg viewBox="0 0 24 24" role="presentation" aria-hidden="true">
-                        <path d="M21 12a9 9 0 0 1-15.4 6.4L3 16" />
-                        <path d="M3 21v-5h5" />
-                        <path d="M3 12a9 9 0 0 1 15.4-6.4L21 8" />
-                        <path d="M21 3v5h-5" />
-                      </svg>
-                    </button>
+                    <div className="admin-backup-heading-actions">
+                      <button
+                        type="button"
+                        className="admin-backup-create-button"
+                        onClick={() => void saveManualBackup()}
+                        disabled={manualBackupSaving}
+                      >
+                        {manualBackupSaving ? 'Creating backup' : 'Create backup'}
+                      </button>
+                      <button
+                        type="button"
+                        className="icon-button admin-data-refresh-button"
+                        aria-label="Refresh backups"
+                        title="Refresh backups"
+                        onClick={() => void loadBackups()}
+                        disabled={backupsLoading}
+                      >
+                        <svg viewBox="0 0 24 24" role="presentation" aria-hidden="true">
+                          <path d="M21 12a9 9 0 0 1-15.4 6.4L3 16" />
+                          <path d="M3 21v-5h5" />
+                          <path d="M3 12a9 9 0 0 1 15.4-6.4L21 8" />
+                          <path d="M21 3v5h-5" />
+                        </svg>
+                      </button>
+                    </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => void saveManualBackup()}
-                    disabled={manualBackupSaving}
-                  >
-                    {manualBackupSaving ? 'Creating backup' : 'Create backup'}
-                  </button>
                   {backupsLoading && <p>Loading backups...</p>}
                   {backupError && <p role="alert">{backupError}</p>}
                   {!backupsLoading && backups.length === 0 && (
@@ -1234,17 +1259,56 @@ export function AdminSettingsModal({
                               {formatBackupReason(backup.reason)} &middot; {formatFileSize(backup.size)}
                             </span>
                           </div>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              void restoreSelectedBackup(backup.fileName)
-                            }
-                            disabled={restoreFileName !== ''}
-                          >
-                            {restoreFileName === backup.fileName
-                              ? 'Restoring'
-                              : 'Restore'}
-                          </button>
+                          <div className="admin-backup-actions">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void restoreSelectedBackup(backup.fileName)
+                              }
+                              disabled={restoreFileName !== '' || deleteFileName !== ''}
+                            >
+                              {restoreFileName === backup.fileName
+                                ? 'Restoring'
+                                : 'Restore'}
+                            </button>
+                            {deleteConfirmFileName === backup.fileName ? (
+                              <button
+                                type="button"
+                                className="danger-button"
+                                onClick={() =>
+                                  void deleteSelectedBackup(backup.fileName)
+                                }
+                                disabled={deleteFileName !== ''}
+                              >
+                                {deleteFileName === backup.fileName
+                                  ? 'Deleting'
+                                  : 'Confirm'}
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                className="secondary-button icon-button"
+                                aria-label="Delete backup"
+                                title="Delete backup"
+                                onClick={() =>
+                                  setDeleteConfirmFileName(backup.fileName)
+                                }
+                                disabled={restoreFileName !== '' || deleteFileName !== ''}
+                              >
+                                <svg
+                                  viewBox="0 0 24 24"
+                                  role="presentation"
+                                  aria-hidden="true"
+                                >
+                                  <path d="M3 6h18" />
+                                  <path d="M8 6V4h8v2" />
+                                  <path d="M19 6l-1 14H6L5 6" />
+                                  <path d="M10 11v5" />
+                                  <path d="M14 11v5" />
+                                </svg>
+                              </button>
+                            )}
+                          </div>
                         </div>
                       ))}
                     </div>

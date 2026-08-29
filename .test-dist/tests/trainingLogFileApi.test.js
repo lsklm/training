@@ -327,6 +327,39 @@ test('backup API creates a manual backup', async () => {
         await cleanupApiCall(apiCall);
     }
 });
+test('backup API deletes a selected backup', async () => {
+    const apiCall = await callBackupApi('DELETE', JSON.stringify({
+        fileName: 'training-log-20260825090000000-manual.json',
+    }), {
+        backups: {
+            'training-log-20260825090000000-manual.json': [
+                { id: 'deleted', date: '2026-08-25' },
+            ],
+            'training-log-20260826090000000-import.json': [
+                { id: 'kept', date: '2026-08-26' },
+            ],
+        },
+    });
+    try {
+        const backupFiles = await readdir(join(apiCall.tempDir, 'backups'));
+        assert.equal(apiCall.response.statusCode, 200);
+        assert.deepEqual(backupFiles, [
+            'training-log-20260826090000000-import.json',
+        ]);
+        assert.deepEqual(apiCall.json.map((backup) => ({
+            fileName: backup.fileName,
+            reason: backup.reason,
+        })), [
+            {
+                fileName: 'training-log-20260826090000000-import.json',
+                reason: 'import',
+            },
+        ]);
+    }
+    finally {
+        await cleanupApiCall(apiCall);
+    }
+});
 test('backup API restores a backup and protects current data first', async () => {
     const currentEntries = [
         {

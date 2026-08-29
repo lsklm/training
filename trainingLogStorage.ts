@@ -100,6 +100,14 @@ export const readBackup = async (dataFilePath: string, fileName: string) => {
   return readFile(join(getBackupDirectory(dataFilePath), fileName), 'utf8')
 }
 
+export const deleteBackup = async (dataFilePath: string, fileName: string) => {
+  if (!isTrainingLogBackupFileName(fileName)) {
+    throw new Error('Invalid backup file name.')
+  }
+
+  await rm(join(getBackupDirectory(dataFilePath), fileName), { force: true })
+}
+
 export const writeFileAtomic = async (filePath: string, data: string) => {
   const directory = dirname(filePath)
   const tempFilePath = join(

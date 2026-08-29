@@ -1439,6 +1439,48 @@ function App() {
     }
   }
 
+  const deleteBackup = async (
+    fileName: string,
+  ): Promise<TrainingLogBackup[] | null> => {
+    setSaveStatus({
+      type: 'saving',
+      message: 'Deleting backup...',
+    })
+
+    try {
+      const response = await fetch(backupsApiPath, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fileName }),
+      })
+
+      if (response.status === 401) {
+        handleUnauthorized()
+        return null
+      }
+
+      if (!response.ok) {
+        throw new Error('Unable to delete backup.')
+      }
+
+      const backups = (await response.json()) as TrainingLogBackup[]
+
+      setSaveStatus({
+        type: 'saved',
+        message: 'Deleted backup.',
+      })
+
+      return backups
+    } catch {
+      setSaveStatus({
+        type: 'error',
+        message: 'Could not delete backup.',
+      })
+
+      return null
+    }
+  }
+
   const clearAllEntries = () => {
     void saveEntries([], {
       backupReason: 'clear',
@@ -1668,6 +1710,7 @@ function App() {
           importSettings={importSettings}
           restoreBackup={restoreBackup}
           createManualBackup={createManualBackup}
+          deleteBackup={deleteBackup}
           clearAllEntries={clearAllEntries}
           onUnauthorized={handleUnauthorized}
           closeAdmin={closeAdmin}

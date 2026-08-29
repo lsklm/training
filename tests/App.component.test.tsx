@@ -717,7 +717,7 @@ test('component flow exports the current log as a versioned JSON backup', async 
 
     await user.click(within(settingsDialog).getByRole('tab', { name: /Data/i }))
     await user.click(
-      within(settingsDialog).getByRole('button', { name: /Export JSON/i }),
+      within(settingsDialog).getAllByRole('button', { name: /^Export$/i })[0],
     )
 
     assert.equal(exportState.fileName, `training-log-backup-${formatBackupDate()}.json`)
@@ -765,7 +765,7 @@ test('settings data tab exports current settings as JSON', async () => {
 
     await user.click(within(settingsDialog).getByRole('tab', { name: /Data/i }))
     await user.click(
-      within(settingsDialog).getByRole('button', { name: /Export Settings/i }),
+      within(settingsDialog).getAllByRole('button', { name: /^Export$/i })[1],
     )
 
     assert.equal(exportState.fileName, `training-settings-${today().replaceAll('-', '')}.json`)
@@ -892,6 +892,74 @@ test('settings data tab creates a manual backup', async () => {
   await screen.findByText(/Created backup in data\/backups\//i)
   assert.equal(manualBackupRequested, true)
   assert.ok(within(settingsDialog).getByText(/Manual/i))
+})
+
+test('settings data tab deletes a backup', async () => {
+  const user = userEvent.setup()
+  let deleteRequested = false
+
+  globalThis.fetch = async (input, init) => {
+    const url = String(input)
+
+    if (url.endsWith('/api/auth/session')) {
+      return new Response(
+        JSON.stringify({ enabled: false, authenticated: true }),
+        {
+          headers: { 'Content-Type': 'application/json' },
+          status: 200,
+        },
+      )
+    }
+
+    if (url.endsWith('/api/backups') && init?.method === 'DELETE') {
+      deleteRequested = true
+      assert.deepEqual(JSON.parse(String(init.body)) as unknown, {
+        fileName: 'training-log-20260829120000000-manual.json',
+      })
+
+      return new Response(JSON.stringify([]), {
+        headers: { 'Content-Type': 'application/json' },
+        status: 200,
+      })
+    }
+
+    if (url.endsWith('/api/backups') && !init?.method) {
+      return new Response(
+        JSON.stringify([
+          {
+            fileName: 'training-log-20260829120000000-manual.json',
+            reason: 'manual',
+            createdAt: '2026-08-29T12:00:00.000Z',
+            size: 120,
+          },
+        ]),
+        {
+          headers: { 'Content-Type': 'application/json' },
+          status: 200,
+        },
+      )
+    }
+
+    return new Response(JSON.stringify(createTrainingLogFile([])), {
+      headers: { 'Content-Type': 'application/json' },
+      status: 200,
+    })
+  }
+
+  render(<App />)
+
+  await screen.findByText(/No saved entries yet/i)
+  await user.click(screen.getByRole('button', { name: /Open settings/i }))
+  const settingsDialog = await screen.findByRole('dialog', { name: /Settings/i })
+
+  await user.click(within(settingsDialog).getByRole('tab', { name: /Data/i }))
+  await screen.findByText(/Manual/i)
+  await user.click(within(settingsDialog).getByRole('button', { name: /Delete/i }))
+  await user.click(within(settingsDialog).getByRole('button', { name: /Confirm/i }))
+
+  await screen.findByText(/Deleted backup/i)
+  assert.equal(deleteRequested, true)
+  assert.equal(within(settingsDialog).queryByText(/Manual/i), null)
 })
 
 test('settings data tab clears all entries with a backup', async () => {

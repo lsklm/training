@@ -7,6 +7,7 @@ import {
 } from './src/trainingData.js'
 import {
   listBackups,
+  deleteBackup,
   readBackup,
   writeBackup,
   writeFileAtomic,
@@ -179,6 +180,35 @@ export const createTrainingLogBackupApi =
           `${JSON.stringify(trainingLogFile, null, 2)}\n`,
         )
         sendJson(response, 200, trainingLogFile.entries)
+        return
+      }
+
+      if (request.method === 'DELETE') {
+        const body = await readRequestBody(request)
+        let parsed: unknown
+
+        try {
+          parsed = JSON.parse(body) as unknown
+        } catch {
+          sendJson(response, 400, { error: 'Invalid JSON.' })
+          return
+        }
+
+        const fileName =
+          typeof parsed === 'object' &&
+          parsed !== null &&
+          !Array.isArray(parsed) &&
+          typeof (parsed as { fileName?: unknown }).fileName === 'string'
+            ? (parsed as { fileName: string }).fileName
+            : ''
+
+        if (!fileName) {
+          sendJson(response, 400, { error: 'Backup file name is required.' })
+          return
+        }
+
+        await deleteBackup(dataFilePath, fileName)
+        sendJson(response, 200, await listBackups(dataFilePath))
         return
       }
 

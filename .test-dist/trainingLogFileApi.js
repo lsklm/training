@@ -1,7 +1,7 @@
 import { mkdir, readFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { createTrainingLogFile, validateTrainingLogFile, } from './src/trainingData.js';
-import { listBackups, readBackup, writeBackup, writeFileAtomic, } from './trainingLogStorage.js';
+import { listBackups, deleteBackup, readBackup, writeBackup, writeFileAtomic, } from './trainingLogStorage.js';
 const readRequestBody = (request) => new Promise((resolveBody, reject) => {
     let body = '';
     request.on('data', (chunk) => {
@@ -126,6 +126,30 @@ export const createTrainingLogBackupApi = (dataFilePath) => async (request, resp
             await writeBackup(dataFilePath, 'restore');
             await writeFileAtomic(dataFilePath, `${JSON.stringify(trainingLogFile, null, 2)}\n`);
             sendJson(response, 200, trainingLogFile.entries);
+            return;
+        }
+        if (request.method === 'DELETE') {
+            const body = await readRequestBody(request);
+            let parsed;
+            try {
+                parsed = JSON.parse(body);
+            }
+            catch {
+                sendJson(response, 400, { error: 'Invalid JSON.' });
+                return;
+            }
+            const fileName = typeof parsed === 'object' &&
+                parsed !== null &&
+                !Array.isArray(parsed) &&
+                typeof parsed.fileName === 'string'
+                ? parsed.fileName
+                : '';
+            if (!fileName) {
+                sendJson(response, 400, { error: 'Backup file name is required.' });
+                return;
+            }
+            await deleteBackup(dataFilePath, fileName);
+            sendJson(response, 200, await listBackups(dataFilePath));
             return;
         }
         sendJson(response, 405, { error: 'Method not allowed.' });
