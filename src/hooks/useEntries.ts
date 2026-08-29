@@ -11,7 +11,7 @@ import type { TrainingEntry } from '../trainingData.js'
 
 const entriesApiPath = '/api/entries'
 
-export function useEntries(enabled = true) {
+export function useEntries(enabled = true, onUnauthorized?: () => void) {
   const [entries, setEntries] = useState<TrainingEntry[]>([])
   const [loadError, setLoadError] = useState('')
   const [saveStatus, setSaveStatus] = useState<SaveStatus>(null)
@@ -26,6 +26,11 @@ export function useEntries(enabled = true) {
     const loadEntries = async () => {
       try {
         const response = await fetch(entriesApiPath)
+
+        if (response.status === 401) {
+          onUnauthorized?.()
+          return
+        }
 
         if (!response.ok) {
           throw new Error('Unable to load entries.')
@@ -47,7 +52,7 @@ export function useEntries(enabled = true) {
     }
 
     void loadEntries()
-  }, [enabled])
+  }, [enabled, onUnauthorized])
 
   useEffect(
     () => () => {
@@ -87,6 +92,11 @@ export function useEntries(enabled = true) {
         },
         body: JSON.stringify(summarizedEntries),
       })
+
+      if (response.status === 401) {
+        onUnauthorized?.()
+        return
+      }
 
       if (!response.ok) {
         throw new Error('Unable to save entries.')

@@ -137,6 +137,49 @@ test('login screen gates the app when auth is enabled', async () => {
   await screen.findByRole('button', { name: /Add entry/i })
 })
 
+test('expired sessions return to the login screen on protected API responses', async () => {
+  const user = userEvent.setup()
+
+  globalThis.fetch = async (input, init) => {
+    const url = String(input)
+
+    if (url.endsWith('/api/auth/session')) {
+      return new Response(
+        JSON.stringify({ enabled: true, authenticated: true }),
+        {
+          headers: { 'Content-Type': 'application/json' },
+          status: 200,
+        },
+      )
+    }
+
+    if (url.endsWith('/api/settings')) {
+      return new Response(null, { status: 404 })
+    }
+
+    if (url.endsWith('/api/entries') && init?.method === 'PUT') {
+      return new Response(JSON.stringify({ error: 'Authentication required.' }), {
+        headers: { 'Content-Type': 'application/json' },
+        status: 401,
+      })
+    }
+
+    return new Response(JSON.stringify(createTrainingLogFile([])), {
+      headers: { 'Content-Type': 'application/json' },
+      status: 200,
+    })
+  }
+
+  render(<App />)
+
+  await screen.findByText(/No saved entries yet/i)
+  await user.type(screen.getByLabelText(/^Notes$/i), 'Session expired')
+  await user.click(screen.getByRole('button', { name: /Add entry/i }))
+
+  await screen.findByText(/Session expired\. Sign in again\./i)
+  assert.ok(screen.getByLabelText(/Password/i))
+})
+
 test('component flow adds, edits, deletes, and restores an entry', async () => {
   const user = userEvent.setup()
   const { putRequests } = await renderApp()
@@ -502,16 +545,22 @@ test('distance and time exercises can drive the trend chart', async () => {
 
 test('running trend can be limited to one year', async () => {
   const user = userEvent.setup()
+  const [currentYear, currentMonth, currentDay] = today().split('-').map(Number)
+  const oneYearAgo = `${currentYear - 1}-${String(currentMonth).padStart(2, '0')}-${String(currentDay).padStart(2, '0')}`
+  const beforeOneYearAgoDate = new Date(
+    Date.UTC(currentYear - 1, currentMonth - 1, currentDay - 1),
+  )
+  const beforeOneYearAgo = beforeOneYearAgoDate.toISOString().slice(0, 10)
 
   await renderApp([
     {
       id: 'old-run',
-      date: '2025-08-27',
+      date: beforeOneYearAgo,
       running: { distanceKm: 5, time: '25:00' },
     },
     {
       id: 'year-run',
-      date: '2025-08-28',
+      date: oneYearAgo,
       running: { distanceKm: 6, time: '30:00' },
     },
     {

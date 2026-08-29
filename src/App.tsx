@@ -627,6 +627,10 @@ function App() {
   const [authEnabled, setAuthEnabled] = useState(false)
   const [authError, setAuthError] = useState('')
   const authenticated = authStatus === 'authenticated'
+  const handleUnauthorized = useCallback(() => {
+    setAuthStatus('unauthenticated')
+    setAuthError('Session expired. Sign in again.')
+  }, [])
   const {
     entries,
     entriesReady,
@@ -635,7 +639,7 @@ function App() {
     saveEntries,
     replaceEntries,
     setSaveStatus,
-  } = useEntries(authenticated)
+  } = useEntries(authenticated, handleUnauthorized)
   const [userPreferences, setUserPreferences] = useState<UserPreferences>(
     getStoredUserPreferences,
   )
@@ -761,13 +765,18 @@ function App() {
         goalSettings: nextGoalSettings,
       })
 
-      await fetch(settingsApiPath, {
+      const response = await fetch(settingsApiPath, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(settingsFile),
       })
+
+      if (response.status === 401) {
+        handleUnauthorized()
+        throw new Error('Authentication required.')
+      }
     },
-    [],
+    [handleUnauthorized],
   )
 
   const saveExerciseTypes = useCallback((nextExerciseTypes: ExerciseType[]) => {
@@ -932,6 +941,11 @@ function App() {
       try {
         const response = await fetch(settingsApiPath)
 
+        if (response.status === 401) {
+          handleUnauthorized()
+          return
+        }
+
         if (response.status === 404) {
           await persistTrainingSettings(
             userPreferences,
@@ -968,6 +982,7 @@ function App() {
     authenticated,
     configuredExerciseTypes,
     goalSettings,
+    handleUnauthorized,
     persistTrainingSettings,
     userPreferences,
   ])
@@ -1283,6 +1298,11 @@ function App() {
         body: JSON.stringify({ fileName }),
       })
 
+      if (response.status === 401) {
+        handleUnauthorized()
+        return
+      }
+
       if (!response.ok) {
         throw new Error('Unable to restore backup.')
       }
@@ -1533,6 +1553,7 @@ function App() {
           importEntries={importEntries}
           restoreBackup={restoreBackup}
           clearAllEntries={clearAllEntries}
+          onUnauthorized={handleUnauthorized}
           closeAdmin={closeAdmin}
           saveTrainingSettings={saveTrainingSettings}
         />

@@ -35,6 +35,7 @@ type AdminSettingsModalProps = {
   importEntries: (event: ChangeEvent<HTMLInputElement>) => void
   restoreBackup: (fileName: string) => Promise<void>
   clearAllEntries: () => void
+  onUnauthorized: () => void
   closeAdmin: () => void
   saveTrainingSettings: (
     userPreferences: UserPreferences,
@@ -119,6 +120,7 @@ export function AdminSettingsModal({
   importEntries,
   restoreBackup,
   clearAllEntries,
+  onUnauthorized,
   closeAdmin,
   saveTrainingSettings,
 }: AdminSettingsModalProps) {
@@ -157,6 +159,11 @@ export function AdminSettingsModal({
     try {
       const response = await fetch('/api/backups')
 
+      if (response.status === 401) {
+        onUnauthorized()
+        return
+      }
+
       if (!response.ok) {
         throw new Error('Unable to load backups.')
       }
@@ -167,7 +174,7 @@ export function AdminSettingsModal({
     } finally {
       setBackupsLoading(false)
     }
-  }, [])
+  }, [onUnauthorized])
 
   const restoreSelectedBackup = useCallback(async (fileName: string) => {
     setRestoreFileName(fileName)

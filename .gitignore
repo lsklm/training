@@ -13,6 +13,7 @@ dist
 dist-ssr
 *.local
 .env
+data/settings.json
 data/training-log.json
 data/backups/
 
