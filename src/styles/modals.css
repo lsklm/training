@@ -579,6 +579,12 @@
   gap: 12px;
 }
 
+.admin-data-column {
+  display: grid;
+  align-self: start;
+  gap: 12px;
+}
+
 .admin-data-group {
   display: grid;
   align-self: start;
@@ -608,8 +614,7 @@
 
 .admin-data-actions,
 .admin-clear-confirm {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
   gap: 8px;
 }
 
@@ -617,6 +622,7 @@
 .admin-clear-confirm button,
 .admin-backup-row button,
 .danger-zone > button {
+  width: 100%;
   min-height: 34px;
   padding: 6px 12px;
 }

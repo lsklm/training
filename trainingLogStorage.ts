@@ -9,7 +9,7 @@ import {
 } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 
-export type BackupReason = 'import' | 'delete' | 'clear' | 'restore'
+export type BackupReason = 'import' | 'delete' | 'clear' | 'restore' | 'manual'
 
 export type TrainingLogBackup = {
   fileName: string
@@ -22,7 +22,7 @@ const getBackupTimestamp = () =>
   new Date().toISOString().replace(/\D/g, '').slice(0, 17)
 
 const backupFilePattern =
-  /^training-log-(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})(\d{3})-(import|delete|clear|restore)\.json$/
+  /^training-log-(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})(\d{3})-(import|delete|clear|restore|manual)\.json$/
 
 const getBackupDirectory = (dataFilePath: string) =>
   join(dirname(dataFilePath), 'backups')

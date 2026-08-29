@@ -397,6 +397,47 @@ test('backup API lists timestamped backups newest first', async () => {
   }
 })
 
+test('backup API creates a manual backup', async () => {
+  const currentEntries = [
+    {
+      id: 'current',
+      date: '2026-08-26',
+      exercises: { pushUps: 20 },
+    },
+  ]
+  const apiCall = await callBackupApi('POST', JSON.stringify({}), {
+    initialData: currentEntries,
+  })
+
+  try {
+    const backupFiles = await readdir(join(apiCall.tempDir, 'backups'))
+    const backupContent = JSON.parse(
+      await readFile(join(apiCall.tempDir, 'backups', backupFiles[0]), 'utf8'),
+    ) as unknown
+
+    assert.equal(apiCall.response.statusCode, 201)
+    assert.equal(backupFiles.length, 1)
+    assert.match(backupFiles[0], /^training-log-\d{17}-manual\.json$/)
+    assert.deepEqual(backupContent, currentEntries)
+    assert.deepEqual(
+      (apiCall.json as Array<{ fileName: string; reason: string }>).map(
+        (backup) => ({
+          fileName: backup.fileName,
+          reason: backup.reason,
+        }),
+      ),
+      [
+        {
+          fileName: backupFiles[0],
+          reason: 'manual',
+        },
+      ],
+    )
+  } finally {
+    await cleanupApiCall(apiCall)
+  }
+})
+
 test('backup API restores a backup and protects current data first', async () => {
   const currentEntries = [
     {

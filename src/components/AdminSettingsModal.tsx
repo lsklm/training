@@ -20,6 +20,7 @@ import type {
   TrainingLogBackup,
   UserPreferences,
 } from '../appTypes.js'
+import type { TrainingSettingsFile } from '../settingsData.js'
 
 type AdminSettingsModalProps = {
   exerciseTypes: ExerciseType[]
@@ -33,7 +34,10 @@ type AdminSettingsModalProps = {
   adminCloseButtonRef: MutableRefObject<HTMLButtonElement | null>
   exportEntries: () => void
   importEntries: (event: ChangeEvent<HTMLInputElement>) => void
+  exportSettings: () => void
+  importSettings: (file: File) => Promise<TrainingSettingsFile | null>
   restoreBackup: (fileName: string) => Promise<void>
+  createManualBackup: () => Promise<TrainingLogBackup[] | null>
   clearAllEntries: () => void
   onUnauthorized: () => void
   closeAdmin: () => void
@@ -118,7 +122,10 @@ export function AdminSettingsModal({
   adminCloseButtonRef,
   exportEntries,
   importEntries,
+  exportSettings,
+  importSettings,
   restoreBackup,
+  createManualBackup,
   clearAllEntries,
   onUnauthorized,
   closeAdmin,
@@ -148,9 +155,30 @@ export function AdminSettingsModal({
   const [backupsLoading, setBackupsLoading] = useState(false)
   const [backupError, setBackupError] = useState('')
   const [restoreFileName, setRestoreFileName] = useState('')
+  const [manualBackupSaving, setManualBackupSaving] = useState(false)
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false)
   const [error, setError] = useState('')
   const dataImportInputRef = useRef<HTMLInputElement | null>(null)
+  const settingsImportInputRef = useRef<HTMLInputElement | null>(null)
+
+  const createDraftGoalSettings = useCallback(
+    (
+      nextGoalSettings: GoalSettings,
+      nextExerciseTypes: ExerciseType[],
+    ) => ({
+      runDistanceKm: nextGoalSettings.runBenchmark.distanceKm.toString(),
+      runDistanceToleranceKm:
+        nextGoalSettings.runBenchmark.distanceToleranceKm.toString(),
+      runTime: nextGoalSettings.runBenchmark.time,
+      exercises: Object.fromEntries(
+        getNonRunningExerciseTypes(nextExerciseTypes).map((exercise) => [
+          exercise.key,
+          nextGoalSettings.exercises[exercise.key]?.toString() ?? '',
+        ]),
+      ),
+    }),
+    [],
+  )
 
   const loadBackups = useCallback(async () => {
     setBackupsLoading(true)
@@ -187,6 +215,48 @@ export function AdminSettingsModal({
       setRestoreFileName('')
     }
   }, [loadBackups, restoreBackup])
+
+  const saveManualBackup = useCallback(async () => {
+    setManualBackupSaving(true)
+    setBackupError('')
+
+    try {
+      const nextBackups = await createManualBackup()
+
+      if (nextBackups) {
+        setBackups(nextBackups)
+      }
+    } catch {
+      setBackupError('Could not create backup.')
+    } finally {
+      setManualBackupSaving(false)
+    }
+  }, [createManualBackup])
+
+  const importSettingsFile = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+
+    if (!file) {
+      return
+    }
+
+    const settingsFile = await importSettings(file)
+
+    if (!settingsFile) {
+      return
+    }
+
+    setDraftUserPreferences(settingsFile.userPreferences)
+    setDraftExercises(settingsFile.exerciseTypes)
+    setDraftGoalSettings(
+      createDraftGoalSettings(
+        settingsFile.goalSettings,
+        settingsFile.exerciseTypes,
+      ),
+    )
+    setError('')
+  }
 
   const selectTab = (tab: AdminSettingsTab) => {
     setActiveTab(tab)
@@ -1060,35 +1130,65 @@ export function AdminSettingsModal({
               aria-labelledby="admin-data-tab"
             >
               <div className="admin-data-groups">
-                <section
-                  className="admin-data-group"
-                  aria-labelledby="json-data-title"
-                >
-                  <h4 id="json-data-title">JSON</h4>
-                  <p>{entryCount} saved {entryCount === 1 ? 'entry' : 'entries'}</p>
-                  <div className="admin-data-actions">
-                    <button
-                      type="button"
-                      onClick={exportEntries}
-                      disabled={entryCount === 0}
-                    >
-                      Export JSON
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => dataImportInputRef.current?.click()}
-                    >
-                      Import JSON
-                    </button>
-                    <input
-                      ref={dataImportInputRef}
-                      className="visually-hidden"
-                      type="file"
-                      accept="application/json,.json"
-                      onChange={importEntries}
-                    />
-                  </div>
-                </section>
+                <div className="admin-data-column">
+                  <section
+                    className="admin-data-group"
+                    aria-labelledby="json-data-title"
+                  >
+                    <h4 id="json-data-title">Training Data</h4>
+                    <p>{entryCount} saved {entryCount === 1 ? 'entry' : 'entries'}</p>
+                    <div className="admin-data-actions">
+                      <button
+                        type="button"
+                        onClick={exportEntries}
+                        disabled={entryCount === 0}
+                      >
+                        Export JSON
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => dataImportInputRef.current?.click()}
+                      >
+                        Import JSON
+                      </button>
+                      <input
+                        ref={dataImportInputRef}
+                        className="visually-hidden"
+                        type="file"
+                        accept="application/json,.json"
+                        onChange={importEntries}
+                      />
+                    </div>
+                  </section>
+
+                  <section
+                    className="admin-data-group"
+                    aria-labelledby="settings-data-title"
+                  >
+                    <h4 id="settings-data-title">Settings</h4>
+                    <p>Export or replace preferences, exercises, and goals.</p>
+                    <div className="admin-data-actions">
+                      <button type="button" onClick={exportSettings}>
+                        Export Settings
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => settingsImportInputRef.current?.click()}
+                      >
+                        Import Settings
+                      </button>
+                      <input
+                        ref={settingsImportInputRef}
+                        className="visually-hidden"
+                        type="file"
+                        accept="application/json,.json"
+                        onChange={(event) => {
+                          void importSettingsFile(event)
+                        }}
+                      />
+                    </div>
+                  </section>
+                </div>
 
                 <section
                   className="admin-data-group"
@@ -1112,6 +1212,13 @@ export function AdminSettingsModal({
                       </svg>
                     </button>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => void saveManualBackup()}
+                    disabled={manualBackupSaving}
+                  >
+                    {manualBackupSaving ? 'Creating backup' : 'Create backup'}
+                  </button>
                   {backupsLoading && <p>Loading backups...</p>}
                   {backupError && <p role="alert">{backupError}</p>}
                   {!backupsLoading && backups.length === 0 && (

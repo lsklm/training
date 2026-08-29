@@ -32,6 +32,7 @@ import type {
   PersonalBestMode,
   RunningTrendMetric,
   RunningTrendRange,
+  TrainingLogBackup,
   Theme,
   GoalSettings,
   UserPreferences,
@@ -57,6 +58,7 @@ import {
   createTrainingSettingsFile,
   validateTrainingSettingsFile,
 } from './settingsData.js'
+import type { TrainingSettingsFile } from './settingsData.js'
 import { useEntries } from './hooks/useEntries.js'
 import { useEntryForm } from './hooks/useEntryForm.js'
 import { useModals } from './hooks/useModals.js'
@@ -726,6 +728,10 @@ function App() {
       syncExerciseTypes(nextExerciseTypes)
       syncTrainingGoals(nextGoalSettings)
       window.localStorage.setItem(
+        themeStorageKey,
+        nextUserPreferences.theme,
+      )
+      window.localStorage.setItem(
         userPreferencesStorageKey,
         JSON.stringify(nextUserPreferences),
       )
@@ -1265,6 +1271,73 @@ function App() {
     ).catch(() => undefined)
   }
 
+  const exportSettings = () => {
+    const settingsFile = createTrainingSettingsFile({
+      userPreferences: {
+        ...userPreferences,
+        theme,
+      },
+      exerciseTypes: configuredExerciseTypes,
+      goalSettings,
+    })
+    const backup = new Blob(
+      [`${JSON.stringify(settingsFile, null, 2)}\n`],
+      {
+        type: 'application/json',
+      },
+    )
+    const backupUrl = URL.createObjectURL(backup)
+    const downloadLink = document.createElement('a')
+
+    downloadLink.href = backupUrl
+    downloadLink.download = `training-settings-${today().replaceAll('-', '')}.json`
+    downloadLink.click()
+    URL.revokeObjectURL(backupUrl)
+  }
+
+  const importSettings = async (
+    file: File,
+  ): Promise<TrainingSettingsFile | null> => {
+    setSaveStatus({
+      type: 'saving',
+      message: 'Importing settings...',
+    })
+
+    try {
+      const settingsFile = validateTrainingSettingsFile(
+        JSON.parse(await file.text()) as unknown,
+        getDefaultUserPreferences(),
+      )
+
+      await persistTrainingSettings(
+        settingsFile.userPreferences,
+        settingsFile.exerciseTypes,
+        settingsFile.goalSettings,
+      )
+      applyTrainingSettings(
+        settingsFile.userPreferences,
+        settingsFile.exerciseTypes,
+        settingsFile.goalSettings,
+      )
+      setSaveStatus({
+        type: 'saved',
+        message: 'Imported settings to data/settings.json.',
+      })
+
+      return settingsFile
+    } catch (importError) {
+      setSaveStatus({
+        type: 'error',
+        message:
+          importError instanceof Error
+            ? importError.message
+            : 'Could not import this settings file.',
+      })
+
+      return null
+    }
+  }
+
   const updateTheme = (nextTheme: Theme) => {
     const nextUserPreferences = {
       ...userPreferences,
@@ -1323,6 +1396,46 @@ function App() {
         type: 'error',
         message: 'Could not restore the selected backup.',
       })
+    }
+  }
+
+  const createManualBackup = async (): Promise<TrainingLogBackup[] | null> => {
+    setSaveStatus({
+      type: 'saving',
+      message: 'Creating backup...',
+    })
+
+    try {
+      const response = await fetch(backupsApiPath, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      })
+
+      if (response.status === 401) {
+        handleUnauthorized()
+        return null
+      }
+
+      if (!response.ok) {
+        throw new Error('Unable to create backup.')
+      }
+
+      const backups = (await response.json()) as TrainingLogBackup[]
+
+      setSaveStatus({
+        type: 'saved',
+        message: 'Created backup in data/backups/.',
+      })
+
+      return backups
+    } catch {
+      setSaveStatus({
+        type: 'error',
+        message: 'Could not create backup.',
+      })
+
+      return null
     }
   }
 
@@ -1551,7 +1664,10 @@ function App() {
           adminCloseButtonRef={adminCloseButtonRef}
           exportEntries={exportEntries}
           importEntries={importEntries}
+          exportSettings={exportSettings}
+          importSettings={importSettings}
           restoreBackup={restoreBackup}
+          createManualBackup={createManualBackup}
           clearAllEntries={clearAllEntries}
           onUnauthorized={handleUnauthorized}
           closeAdmin={closeAdmin}

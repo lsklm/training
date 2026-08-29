@@ -14,6 +14,11 @@ import App from '../src/App.js'
 import { formatBackupDate, today } from '../src/formatters.js'
 import { createTrainingLogFile } from '../src/trainingData.js'
 import type { TrainingEntry } from '../src/trainingData.js'
+import {
+  createTrainingSettingsFile,
+  defaultUserPreferences,
+  validateTrainingSettingsFile,
+} from '../src/settingsData.js'
 
 type PutRequest = {
   body: unknown
@@ -733,6 +738,160 @@ test('component flow exports the current log as a versioned JSON backup', async 
     URL.revokeObjectURL = originalRevokeObjectUrl
     HTMLAnchorElement.prototype.click = originalAnchorClick
   }
+})
+
+test('settings data tab exports current settings as JSON', async () => {
+  const user = userEvent.setup()
+  const exportState: { blob?: Blob; fileName: string } = { fileName: '' }
+  const originalCreateObjectUrl = URL.createObjectURL
+  const originalRevokeObjectUrl = URL.revokeObjectURL
+  const originalAnchorClick = HTMLAnchorElement.prototype.click
+
+  URL.createObjectURL = (blob) => {
+    if (blob instanceof Blob) {
+      exportState.blob = blob
+    }
+    return 'blob:test-settings-export'
+  }
+  URL.revokeObjectURL = () => undefined
+  HTMLAnchorElement.prototype.click = function click() {
+    exportState.fileName = this.download
+  }
+
+  try {
+    await renderApp()
+    await user.click(screen.getByRole('button', { name: /Open settings/i }))
+    const settingsDialog = await screen.findByRole('dialog', { name: /Settings/i })
+
+    await user.click(within(settingsDialog).getByRole('tab', { name: /Data/i }))
+    await user.click(
+      within(settingsDialog).getByRole('button', { name: /Export Settings/i }),
+    )
+
+    assert.equal(exportState.fileName, `training-settings-${today().replaceAll('-', '')}.json`)
+    const settingsBlob = exportState.blob
+    assert.ok(settingsBlob)
+    const exportedSettings = JSON.parse(await settingsBlob.text()) as unknown
+
+    assert.deepEqual(exportedSettings, createTrainingSettingsFile())
+  } finally {
+    URL.createObjectURL = originalCreateObjectUrl
+    URL.revokeObjectURL = originalRevokeObjectUrl
+    HTMLAnchorElement.prototype.click = originalAnchorClick
+  }
+})
+
+test('settings data tab imports settings JSON', async () => {
+  const user = userEvent.setup()
+  const { putRequests } = await renderApp()
+  const settingsFile = createTrainingSettingsFile({
+    userPreferences: {
+      ...defaultUserPreferences,
+      personalBestMode: 'total',
+      chartRange: 90,
+    },
+  })
+  const normalizedSettingsFile = validateTrainingSettingsFile(settingsFile)
+
+  await user.click(screen.getByRole('button', { name: /Open settings/i }))
+  const settingsDialog = await screen.findByRole('dialog', { name: /Settings/i })
+
+  await user.click(within(settingsDialog).getByRole('tab', { name: /Data/i }))
+
+  const fileInputs =
+    settingsDialog.querySelectorAll<HTMLInputElement>('input[type="file"]')
+  const settingsImportInput = fileInputs[1]
+  assert.ok(settingsImportInput)
+
+  fireEvent.change(settingsImportInput, {
+    target: {
+      files: [
+        new File(
+          [`${JSON.stringify(settingsFile, null, 2)}\n`],
+          'training-settings.json',
+          { type: 'application/json' },
+        ),
+      ],
+    },
+  })
+
+  await screen.findByText(/Imported settings to data\/settings\.json/i)
+  assert.deepEqual(putRequests.at(-1)?.body, normalizedSettingsFile)
+
+  await user.click(within(settingsDialog).getByRole('tab', { name: /Preferences/i }))
+  assert.equal(
+    within(settingsDialog).getByRole('button', { name: /^Total$/i }).getAttribute('aria-pressed'),
+    'true',
+  )
+  assert.equal(
+    within(settingsDialog).getByRole('button', { name: /^90$/i }).getAttribute('aria-pressed'),
+    'true',
+  )
+})
+
+test('settings data tab creates a manual backup', async () => {
+  const user = userEvent.setup()
+  let manualBackupRequested = false
+
+  globalThis.fetch = async (input, init) => {
+    const url = String(input)
+
+    if (url.endsWith('/api/auth/session')) {
+      return new Response(
+        JSON.stringify({ enabled: false, authenticated: true }),
+        {
+          headers: { 'Content-Type': 'application/json' },
+          status: 200,
+        },
+      )
+    }
+
+    if (url.endsWith('/api/backups') && init?.method === 'POST') {
+      manualBackupRequested = true
+
+      return new Response(
+        JSON.stringify([
+          {
+            fileName: 'training-log-20260829120000000-manual.json',
+            reason: 'manual',
+            createdAt: '2026-08-29T12:00:00.000Z',
+            size: 120,
+          },
+        ]),
+        {
+          headers: { 'Content-Type': 'application/json' },
+          status: 201,
+        },
+      )
+    }
+
+    if (url.endsWith('/api/backups') && !init?.method) {
+      return new Response(JSON.stringify([]), {
+        headers: { 'Content-Type': 'application/json' },
+        status: 200,
+      })
+    }
+
+    return new Response(JSON.stringify(createTrainingLogFile([])), {
+      headers: { 'Content-Type': 'application/json' },
+      status: 200,
+    })
+  }
+
+  render(<App />)
+
+  await screen.findByText(/No saved entries yet/i)
+  await user.click(screen.getByRole('button', { name: /Open settings/i }))
+  const settingsDialog = await screen.findByRole('dialog', { name: /Settings/i })
+
+  await user.click(within(settingsDialog).getByRole('tab', { name: /Data/i }))
+  await user.click(
+    within(settingsDialog).getByRole('button', { name: /Create backup/i }),
+  )
+
+  await screen.findByText(/Created backup in data\/backups\//i)
+  assert.equal(manualBackupRequested, true)
+  assert.ok(within(settingsDialog).getByText(/Manual/i))
 })
 
 test('settings data tab clears all entries with a backup', async () => {

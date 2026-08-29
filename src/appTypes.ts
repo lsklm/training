@@ -78,12 +78,12 @@ export type SaveStatus = {
 } | null
 
 export type SaveEntriesOptions = {
-  backupReason?: 'import' | 'delete' | 'clear' | 'restore'
+  backupReason?: 'import' | 'delete' | 'clear' | 'restore' | 'manual'
 }
 
 export type TrainingLogBackup = {
   fileName: string
-  reason: 'import' | 'delete' | 'clear' | 'restore'
+  reason: 'import' | 'delete' | 'clear' | 'restore' | 'manual'
   createdAt: string
   size: number
 }

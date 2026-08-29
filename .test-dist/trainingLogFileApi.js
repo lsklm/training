@@ -97,7 +97,12 @@ export const createTrainingLogBackupApi = (dataFilePath) => async (request, resp
                 ? parsed.fileName
                 : '';
             if (!fileName) {
-                sendJson(response, 400, { error: 'Backup file name is required.' });
+                const backupFilePath = await writeBackup(dataFilePath, 'manual');
+                if (backupFilePath === null) {
+                    sendJson(response, 404, { error: 'Training log file not found.' });
+                    return;
+                }
+                sendJson(response, 201, await listBackups(dataFilePath));
                 return;
             }
             let validatedEntries;
