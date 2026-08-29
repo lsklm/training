@@ -14,6 +14,13 @@ const settingsFilePath = resolve(import.meta.dirname, 'data/settings.json')
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
+  const previewAllowedHosts = [
+    'training.kuvaja.ee',
+    ...(env.TRAINING_LOG_ALLOWED_HOSTS ?? '')
+      .split(',')
+      .map((host) => host.trim())
+      .filter(Boolean),
+  ]
   const authConfig = {
     password: env.TRAINING_LOG_PASSWORD,
     secureCookie: env.TRAINING_LOG_SECURE_COOKIE === 'true',
@@ -38,5 +45,8 @@ export default defineConfig(({ mode }) => {
         },
       },
     ],
+    preview: {
+      allowedHosts: previewAllowedHosts,
+    },
   }
 })

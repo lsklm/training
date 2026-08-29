@@ -76,7 +76,7 @@ This means the app is intended to run through the local dev server, not by openi
 Set `TRAINING_LOG_PASSWORD` before starting the server to require login and protect the JSON APIs:
 
 ```bash
-TRAINING_LOG_PASSWORD='change-this-password' npm run preview
+TRAINING_LOG_PASSWORD='change-this-password' npm run start
 ```
 
 Or put it in `.env`:
@@ -109,7 +109,7 @@ Application name: training
 Script or PM2 JSON: domeenid/www.kuvaja.ee/training/pm2.json
 ```
 
-The PM2 JSON runs `pm2-start.js` from the deployed app directory. The start script loads `.env`, respects the server-provided `PORT` when available, and serves the production build with `npm run preview`.
+The PM2 JSON runs the compiled production server from `.server-dist/server.js`. The server loads `.env`, respects the server-provided `PORT` when available, serves `dist/`, and handles the JSON APIs directly.
 
 The server does not need GitHub SSH access. Deployment is sent from your local checkout over `ssh kuvaja`, and preserves `.env`, `data/`, and `node_modules/` on the server.
 
@@ -195,6 +195,12 @@ Build for production:
 
 ```sh
 npm run build
+```
+
+Start the built production server:
+
+```sh
+npm run start
 ```
 
 Run tests:

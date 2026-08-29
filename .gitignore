@@ -9,6 +9,7 @@ lerna-debug.log*
 
 node_modules
 .test-dist
+.server-dist
 dist
 dist-ssr
 *.local

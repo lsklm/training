@@ -5,12 +5,13 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && tsc -p tsconfig.server.json && vite build",
     "lint": "eslint .",
     "screenshots": "node scripts/capture-regression-screenshots.js",
     "test": "tsc -p tsconfig.test.json && node --import ./.test-dist/tests/ignoreCssImports.js --test .test-dist/tests/*.test.js",
     "deploy": "node scripts/deploy.js",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "start": "node .server-dist/server.js"
   },
   "dependencies": {
     "react": "^19.2.8",
