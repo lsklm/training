@@ -158,7 +158,7 @@
 
 .entry-table td.goal-hit,
 .entry-table td.goal-hit .exercise-total {
-  color: var(--accent);
+  color: var(--danger);
   font-weight: 800;
 }
 
