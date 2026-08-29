@@ -51,7 +51,8 @@ const isExerciseType = (value: unknown): value is ExerciseType => {
     (value.kind === undefined ||
       value.kind === 'sets' ||
       value.kind === 'weightedSets' ||
-      value.kind === 'distanceTime')
+      value.kind === 'distanceTime' ||
+      value.kind === 'checkbox')
   )
 }
 

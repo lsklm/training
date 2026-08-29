@@ -69,8 +69,8 @@
   margin-bottom: 6px;
 }
 
-.export-button,
 .import-button,
+.logout-button,
 .admin-button {
   min-height: 32px;
   border-color: var(--border);
@@ -100,24 +100,12 @@
   stroke-width: 1.8;
 }
 
-.export-button:hover,
 .import-button:hover,
+.logout-button:hover,
 .admin-button:hover {
   border-color: var(--accent);
   background: var(--table-hover);
   color: var(--accent);
-}
-
-.export-button:disabled {
-  cursor: not-allowed;
-  opacity: 0.45;
-}
-
-.export-button:disabled:hover {
-  border-color: var(--border);
-  background: var(--card-bg);
-  color: var(--text-h);
-  transform: none;
 }
 
 .visually-hidden {
@@ -171,4 +159,40 @@
   stroke-linecap: round;
   stroke-linejoin: round;
   stroke-width: 2;
+}
+
+.login-shell {
+  display: grid;
+  min-height: 100svh;
+  place-items: center;
+  padding: 24px;
+}
+
+.login-card {
+  width: min(360px, 100%);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card-bg);
+  box-shadow: var(--shadow-md);
+  padding: 24px;
+}
+
+.login-card h1 {
+  margin-bottom: 18px;
+}
+
+.login-card form {
+  display: grid;
+  gap: 14px;
+}
+
+.login-card p[role='alert'] {
+  margin: 0;
+  color: var(--danger);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.login-card button {
+  min-height: 46px;
 }

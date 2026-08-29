@@ -11,7 +11,7 @@ import type { TrainingEntry } from '../trainingData.js'
 
 const entriesApiPath = '/api/entries'
 
-export function useEntries() {
+export function useEntries(enabled = true) {
   const [entries, setEntries] = useState<TrainingEntry[]>([])
   const [loadError, setLoadError] = useState('')
   const [saveStatus, setSaveStatus] = useState<SaveStatus>(null)
@@ -19,6 +19,10 @@ export function useEntries() {
   const saveStatusTimeoutRef = useRef<number | null>(null)
 
   useEffect(() => {
+    if (!enabled) {
+      return
+    }
+
     const loadEntries = async () => {
       try {
         const response = await fetch(entriesApiPath)
@@ -43,7 +47,7 @@ export function useEntries() {
     }
 
     void loadEntries()
-  }, [])
+  }, [enabled])
 
   useEffect(
     () => () => {

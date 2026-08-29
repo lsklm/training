@@ -70,6 +70,7 @@ const exerciseKindLabels: Record<ExerciseKind, string> = {
   sets: 'Sets',
   weightedSets: 'Sets + weight',
   distanceTime: 'Distance + time',
+  checkbox: 'Checkbox',
 }
 
 const personalBestOptions = [
@@ -433,6 +434,11 @@ export function AdminSettingsModal({
       showTrend:
         exercise.kind === 'distanceTime' && exercise.showTrend === true,
     }))
+    const checkboxExerciseKeys = new Set(
+      normalizedExercises
+        .filter((exercise) => exercise.kind === 'checkbox')
+        .map((exercise) => exercise.key),
+    )
     const hasEmptyLabel = normalizedExercises.some((exercise) => !exercise.label)
 
     if (hasEmptyLabel) {
@@ -465,40 +471,54 @@ export function AdminSettingsModal({
     const exerciseGoals: Record<string, number> = {}
     let hasInvalidExerciseGoal = false
 
-    getNonRunningExerciseTypes(normalizedExercises).forEach((exercise) => {
-      const value = draftGoalSettings.exercises[exercise.key]?.trim() ?? ''
+    getNonRunningExerciseTypes(normalizedExercises)
+      .filter((exercise) => exercise.kind !== 'checkbox')
+      .forEach((exercise) => {
+        const value = draftGoalSettings.exercises[exercise.key]?.trim() ?? ''
 
-      if (!value) {
-        return
-      }
+        if (!value) {
+          return
+        }
 
-      const parsedValue = Number(value)
+        const parsedValue = Number(value)
 
-      if (
-        !Number.isFinite(parsedValue) ||
-        parsedValue < 0 ||
-        !Number.isInteger(parsedValue)
-      ) {
-        hasInvalidExerciseGoal = true
-        return
-      }
+        if (
+          !Number.isFinite(parsedValue) ||
+          parsedValue < 0 ||
+          !Number.isInteger(parsedValue)
+        ) {
+          hasInvalidExerciseGoal = true
+          return
+        }
 
-      exerciseGoals[exercise.key] = parsedValue
-    })
+        exerciseGoals[exercise.key] = parsedValue
+      })
 
     if (hasInvalidExerciseGoal) {
       setError('Exercise goals must be whole numbers.')
       return
     }
 
-    saveTrainingSettings(draftUserPreferences, normalizedExercises, {
-      exercises: exerciseGoals,
-      runBenchmark: {
-        distanceKm: runDistanceKm,
-        distanceToleranceKm: runDistanceToleranceKm,
-        time: draftGoalSettings.runTime.trim(),
+    saveTrainingSettings(
+      {
+        ...draftUserPreferences,
+        personalBestVisibility: {
+          ...draftUserPreferences.personalBestVisibility,
+          ...Object.fromEntries(
+            [...checkboxExerciseKeys].map((exerciseKey) => [exerciseKey, false]),
+          ),
+        },
       },
-    })
+      normalizedExercises,
+      {
+        exercises: exerciseGoals,
+        runBenchmark: {
+          distanceKm: runDistanceKm,
+          distanceToleranceKm: runDistanceToleranceKm,
+          time: draftGoalSettings.runTime.trim(),
+        },
+      },
+    )
     closeAdmin()
   }
 
@@ -829,22 +849,29 @@ export function AdminSettingsModal({
                           </select>
                         </td>
                         <td>
-                          <input
-                            aria-label={`Show ${exercise.label || 'Untitled'} in personal bests`}
-                            className="admin-exercise-checkbox"
-                            type="checkbox"
-                            checked={
-                              draftUserPreferences.personalBestVisibility[
-                                exercise.key
-                              ] !== false
-                            }
-                            onChange={(event) =>
-                              updatePersonalBestVisibility(
-                                exercise.key,
-                                event.target.checked,
-                              )
-                            }
-                          />
+                          {exercise.kind === 'checkbox' ? (
+                            <span
+                              className="admin-trend-placeholder"
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <input
+                              aria-label={`Show ${exercise.label || 'Untitled'} in personal bests`}
+                              className="admin-exercise-checkbox"
+                              type="checkbox"
+                              checked={
+                                draftUserPreferences.personalBestVisibility[
+                                  exercise.key
+                                ] !== false
+                              }
+                              onChange={(event) =>
+                                updatePersonalBestVisibility(
+                                  exercise.key,
+                                  event.target.checked,
+                                )
+                              }
+                            />
+                          )}
                         </td>
                         <td>
                           <input
@@ -937,6 +964,7 @@ export function AdminSettingsModal({
                     <option value="sets">Sets</option>
                     <option value="weightedSets">Sets + weight</option>
                     <option value="distanceTime">Distance + time</option>
+                    <option value="checkbox">Checkbox</option>
                   </select>
                 </label>
                 <button type="button" onClick={addExercise}>
@@ -994,22 +1022,24 @@ export function AdminSettingsModal({
               </div>
               {draftExercises.length > 0 && (
                 <div className="admin-exercise-goals">
-                  {getNonRunningExerciseTypes(draftExercises).map((exercise) => (
-                    <label key={exercise.key}>
-                      <span>{exercise.label}</span>
-                      <input
-                        aria-label={`${exercise.label} goal`}
-                        type="number"
-                        min="0"
-                        step="1"
-                        inputMode="numeric"
-                        value={draftGoalSettings.exercises[exercise.key] ?? ''}
-                        onChange={(event) =>
-                          updateExerciseGoal(exercise.key, event.target.value)
-                        }
-                      />
-                    </label>
-                  ))}
+                  {getNonRunningExerciseTypes(draftExercises)
+                    .filter((exercise) => exercise.kind !== 'checkbox')
+                    .map((exercise) => (
+                      <label key={exercise.key}>
+                        <span>{exercise.label}</span>
+                        <input
+                          aria-label={`${exercise.label} goal`}
+                          type="number"
+                          min="0"
+                          step="1"
+                          inputMode="numeric"
+                          value={draftGoalSettings.exercises[exercise.key] ?? ''}
+                          onChange={(event) =>
+                            updateExerciseGoal(exercise.key, event.target.value)
+                          }
+                        />
+                      </label>
+                    ))}
                 </div>
               )}
             </section>

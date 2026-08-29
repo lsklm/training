@@ -77,19 +77,21 @@ export const buildChartMetrics = (
       className: 'distance',
       type: 'distance',
     },
-    ...getNonRunningExerciseTypes(sourceExerciseTypes).map((exercise, index) => ({
-      key: exercise.key,
-      label: exercise.label,
-      unit:
-        exercise.kind === 'distanceTime'
-          ? 'km'
-          : exercise.kind === 'weightedSets'
-            ? 'kg'
-            : '',
-      className: 'exercise-metric',
-      color: getExerciseMetricColor(index),
-      type: 'exercise' as const,
-    })),
+    ...getNonRunningExerciseTypes(sourceExerciseTypes)
+      .filter((exercise) => exercise.kind !== 'checkbox')
+      .map((exercise, index) => ({
+        key: exercise.key,
+        label: exercise.label,
+        unit:
+          exercise.kind === 'distanceTime'
+            ? 'km'
+            : exercise.kind === 'weightedSets'
+              ? 'kg'
+              : '',
+        className: 'exercise-metric',
+        color: getExerciseMetricColor(index),
+        type: 'exercise' as const,
+      })),
   ]
 }
 

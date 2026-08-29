@@ -3,6 +3,10 @@ import { exerciseTypes } from '../trainingData.js'
 import type { TrainingForm } from '../appTypes.js'
 
 const getExercisePlaceholder = (kind: string) => {
+  if (kind === 'checkbox') {
+    return ''
+  }
+
   if (kind === 'weightedSets') {
     return '90,95,20*60'
   }
@@ -50,15 +54,38 @@ export function EntryForm({
             </label>
 
             {exerciseTypes.map((exercise) => (
-              <label key={exercise.key}>
+              <label
+                className={
+                  exercise.kind === 'checkbox' ? 'checkbox-exercise-field' : ''
+                }
+                key={exercise.key}
+              >
                 <span>{exercise.label}</span>
                 <input
-                  type="text"
-                  inputMode="numeric"
+                  type={exercise.kind === 'checkbox' ? 'checkbox' : 'text'}
+                  inputMode={
+                    exercise.kind === 'checkbox' ? undefined : 'numeric'
+                  }
                   placeholder={getExercisePlaceholder(exercise.kind)}
-                  value={form.exercises[exercise.key] ?? ''}
+                  checked={
+                    exercise.kind === 'checkbox'
+                      ? form.exercises[exercise.key] === '1'
+                      : undefined
+                  }
+                  value={
+                    exercise.kind === 'checkbox'
+                      ? undefined
+                      : form.exercises[exercise.key] ?? ''
+                  }
                   onChange={(event) =>
-                    updateFormExercise(exercise.key, event.target.value)
+                    updateFormExercise(
+                      exercise.key,
+                      exercise.kind === 'checkbox'
+                        ? event.target.checked
+                          ? '1'
+                          : ''
+                        : event.target.value,
+                    )
                   }
                 />
               </label>

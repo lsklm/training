@@ -37,6 +37,7 @@ const exerciseKindLabels: Record<ExerciseKind, string> = {
   sets: 'Sets',
   weightedSets: 'Sets + weight',
   distanceTime: 'Distance + time',
+  checkbox: 'Checkbox',
 }
 
 export function ImportPreviewModal({

@@ -4,7 +4,8 @@
     "theme": "dark",
     "personalBestMode": "set",
     "personalBestVisibility": {
-      "running": true
+      "running": true,
+      "kravMaga": false
     },
     "totalsVisibility": {
       "dips": false,
@@ -58,6 +59,12 @@
       "key": "deadlift",
       "label": "Deadlift",
       "kind": "weightedSets",
+      "showTrend": false
+    },
+    {
+      "key": "kravMaga",
+      "label": "Krav Maga",
+      "kind": "checkbox",
       "showTrend": false
     }
   ],

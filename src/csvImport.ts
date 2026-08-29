@@ -262,6 +262,10 @@ const parseCsvExerciseValue = (
   rawExerciseValue: string,
   exercise: ExerciseType,
 ) => {
+  if (exercise.kind === 'checkbox') {
+    return parseExerciseInput(rawExerciseValue, exercise.kind)
+  }
+
   if (exercise.kind === 'sets') {
     return parseCsvSetsValue(rawExerciseValue)
   }

@@ -72,6 +72,7 @@ import { EditEntryModal } from './components/EditEntryModal.js'
 import { EntryForm } from './components/EntryForm.js'
 import { FilteredRunningGraphModal } from './components/FilteredRunningGraphModal.js'
 import { ImportPreviewModal } from './components/ImportPreviewModal.js'
+import { LoginScreen } from './components/LoginScreen.js'
 import { LogSection } from './components/LogSection.js'
 import { RunningTrendSection } from './components/RunningTrendSection.js'
 import { SummaryPanels } from './components/SummaryPanels.js'
@@ -84,6 +85,9 @@ const exerciseSettingsStorageKey = 'training-log:exercise-types'
 const goalSettingsStorageKey = 'training-log:goal-settings'
 const settingsApiPath = '/api/settings'
 const backupsApiPath = '/api/backups'
+const authSessionApiPath = '/api/auth/session'
+const authLoginApiPath = '/api/auth/login'
+const authLogoutApiPath = '/api/auth/logout'
 
 const syncExerciseTypes = (nextExerciseTypes: ExerciseType[]) => {
   exerciseTypes.splice(0, exerciseTypes.length, ...nextExerciseTypes)
@@ -104,7 +108,8 @@ const isExerciseType = (value: unknown): value is ExerciseType => {
     (candidate.kind === undefined ||
       candidate.kind === 'sets' ||
       candidate.kind === 'weightedSets' ||
-      candidate.kind === 'distanceTime')
+      candidate.kind === 'distanceTime' ||
+      candidate.kind === 'checkbox')
   )
 }
 
@@ -371,7 +376,10 @@ const getPersonalBests = (
     })
 
   const exerciseBests = getNonRunningExerciseTypes(sourceExerciseTypes)
-    .filter((exercise) => exercise.kind !== 'distanceTime')
+    .filter(
+      (exercise) =>
+        exercise.kind !== 'distanceTime' && exercise.kind !== 'checkbox',
+    )
     .map((exercise) => {
     const getExerciseBestValue = (entry: TrainingEntry) => {
       if (personalBestMode === 'total') {
@@ -613,6 +621,12 @@ const focusSiblingControl = (
 }
 
 function App() {
+  const [authStatus, setAuthStatus] = useState<
+    'checking' | 'authenticated' | 'unauthenticated'
+  >('checking')
+  const [authEnabled, setAuthEnabled] = useState(false)
+  const [authError, setAuthError] = useState('')
+  const authenticated = authStatus === 'authenticated'
   const {
     entries,
     entriesReady,
@@ -621,7 +635,7 @@ function App() {
     saveEntries,
     replaceEntries,
     setSaveStatus,
-  } = useEntries()
+  } = useEntries(authenticated)
   const [userPreferences, setUserPreferences] = useState<UserPreferences>(
     getStoredUserPreferences,
   )
@@ -853,7 +867,62 @@ function App() {
   } = useUndoDelete({ entries, saveEntries })
 
   useEffect(() => {
-    if (settingsLoadAttemptedRef.current) {
+    const loadSession = async () => {
+      try {
+        const response = await fetch(authSessionApiPath)
+
+        if (!response.ok) {
+          throw new Error('Unable to check session.')
+        }
+
+        const session = (await response.json()) as {
+          enabled?: boolean
+          authenticated?: boolean
+        }
+
+        setAuthEnabled(session.enabled === true)
+        setAuthStatus(
+          session.authenticated === true ? 'authenticated' : 'unauthenticated',
+        )
+      } catch {
+        setAuthEnabled(true)
+        setAuthStatus('unauthenticated')
+        setAuthError('Could not check login status.')
+      }
+    }
+
+    void loadSession()
+  }, [])
+
+  const login = async (password: string) => {
+    setAuthError('')
+
+    try {
+      const response = await fetch(authLoginApiPath, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password }),
+      })
+
+      if (!response.ok) {
+        throw new Error('Incorrect password.')
+      }
+
+      setAuthStatus('authenticated')
+    } catch {
+      setAuthError('Incorrect password.')
+      setAuthStatus('unauthenticated')
+    }
+  }
+
+  const logout = async () => {
+    await fetch(authLogoutApiPath, { method: 'POST' }).catch(() => undefined)
+    setAuthStatus('unauthenticated')
+    setAuthError('')
+  }
+
+  useEffect(() => {
+    if (!authenticated || settingsLoadAttemptedRef.current) {
       return
     }
 
@@ -896,6 +965,7 @@ function App() {
     void loadSettings()
   }, [
     applyTrainingSettings,
+    authenticated,
     configuredExerciseTypes,
     goalSettings,
     persistTrainingSettings,
@@ -1314,15 +1384,31 @@ function App() {
     ? entries.find((entry) => entry.id === editingId)
     : undefined
 
+  if (authStatus === 'checking') {
+    return (
+      <main className="login-shell">
+        <section className="login-card" aria-label="Loading">
+          <h1>Training Log</h1>
+          <p>Checking login status...</p>
+        </section>
+      </main>
+    )
+  }
+
+  if (!authenticated) {
+    return <LoginScreen error={authError} login={login} />
+  }
+
   return (
     <main className="app-shell">
       <AppHeader
         entryCount={entries.length}
         theme={theme}
+        authEnabled={authEnabled}
         importInputRef={importInputRef}
         importEntries={importEntries}
-        exportEntries={exportEntries}
         setTheme={updateTheme}
+        logout={logout}
         openAdmin={() => startAdmin()}
       />
 

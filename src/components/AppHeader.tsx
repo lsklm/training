@@ -4,20 +4,22 @@ import type { Theme } from '../appTypes.js'
 type AppHeaderProps = {
   entryCount: number
   theme: Theme
+  authEnabled: boolean
   importInputRef: MutableRefObject<HTMLInputElement | null>
   importEntries: (event: ChangeEvent<HTMLInputElement>) => void
-  exportEntries: () => void
   setTheme: (theme: Theme) => void
+  logout: () => void
   openAdmin: () => void
 }
 
 export function AppHeader({
   entryCount,
   theme,
+  authEnabled,
   importInputRef,
   importEntries,
-  exportEntries,
   setTheme,
+  logout,
   openAdmin,
 }: AppHeaderProps) {
   return (
@@ -44,15 +46,6 @@ export function AppHeader({
           accept="application/json,text/csv,text/tab-separated-values,text/plain,.json,.csv,.tsv,.txt"
           onChange={importEntries}
         />
-
-        <button
-          type="button"
-          className="export-button"
-          onClick={exportEntries}
-          disabled={entryCount === 0}
-        >
-          Export JSON
-        </button>
 
         <button
           type="button"
@@ -101,6 +94,12 @@ export function AppHeader({
             </svg>
           </button>
         </div>
+
+        {authEnabled && (
+          <button type="button" className="logout-button" onClick={logout}>
+            Log out
+          </button>
+        )}
       </div>
     </header>
   )

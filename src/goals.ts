@@ -78,6 +78,11 @@ export const isExerciseGoal = (
   sourceGoals: GoalSettings = trainingGoals,
 ) => {
   const exerciseKey = typeof exercise === 'string' ? exercise : exercise.key
+
+  if (typeof exercise !== 'string' && exercise.kind === 'checkbox') {
+    return false
+  }
+
   const exerciseGoal = getExerciseGoal(exerciseKey, sourceGoals)
   const bestExerciseSet =
     typeof exercise !== 'string' && exercise.kind === 'weightedSets'

@@ -71,9 +71,26 @@ The Vite dev server exposes a small local API:
 
 This means the app is intended to run through the local dev server, not by opening `index.html` directly.
 
+## Login Protection
+
+Set `TRAINING_LOG_PASSWORD` before starting the server to require login and protect the JSON APIs:
+
+```bash
+TRAINING_LOG_PASSWORD='change-this-password' npm run preview
+```
+
+Or put it in `.env`:
+
+```text
+TRAINING_LOG_PASSWORD=change-this-password
+TRAINING_LOG_SECURE_COOKIE=true
+```
+
+When this variable is not set, authentication is disabled for local development. Set `TRAINING_LOG_SECURE_COOKIE=true` when serving only over HTTPS.
+
 ## Backups
 
-Use the `Export JSON` button in the page header to download the current entries as a backup file named like:
+Use the `Export JSON` button in Settings > Data to download the current entries as a backup file named like:
 
 ```text
 training-log-backup-20260813.json

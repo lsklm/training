@@ -26,6 +26,16 @@ const setupFetch = (initialEntries: TrainingEntry[] = []) => {
   globalThis.fetch = async (input, init) => {
     const url = String(input)
 
+    if (url.endsWith('/api/auth/session')) {
+      return new Response(
+        JSON.stringify({ enabled: false, authenticated: true }),
+        {
+          headers: { 'Content-Type': 'application/json' },
+          status: 200,
+        },
+      )
+    }
+
     if (url.endsWith('/api/backups') && !init?.method) {
       return new Response(JSON.stringify([]), {
         headers: { 'Content-Type': 'application/json' },
@@ -76,6 +86,55 @@ const getEntryRows = () =>
 test.afterEach(() => {
   cleanup()
   window.localStorage.clear()
+})
+
+test('login screen gates the app when auth is enabled', async () => {
+  const user = userEvent.setup()
+  let authenticated = false
+
+  globalThis.fetch = async (input, init) => {
+    const url = String(input)
+
+    if (url.endsWith('/api/auth/session')) {
+      return new Response(
+        JSON.stringify({ enabled: true, authenticated }),
+        {
+          headers: { 'Content-Type': 'application/json' },
+          status: 200,
+        },
+      )
+    }
+
+    if (url.endsWith('/api/auth/login')) {
+      const body = JSON.parse(String(init?.body)) as { password?: string }
+      authenticated = body.password === 'secret'
+
+      return new Response(JSON.stringify({ authenticated }), {
+        headers: { 'Content-Type': 'application/json' },
+        status: authenticated ? 200 : 401,
+      })
+    }
+
+    return new Response(JSON.stringify(createTrainingLogFile([])), {
+      headers: { 'Content-Type': 'application/json' },
+      status: 200,
+    })
+  }
+
+  render(<App />)
+
+  const passwordInput = await screen.findByLabelText(/Password/i)
+  assert.equal(screen.queryByRole('button', { name: /Add entry/i }), null)
+
+  await user.type(passwordInput, 'wrong')
+  await user.click(screen.getByRole('button', { name: /Sign in/i }))
+  await screen.findByText(/Incorrect password/i)
+
+  await user.clear(screen.getByLabelText(/Password/i))
+  await user.type(screen.getByLabelText(/Password/i), 'secret')
+  await user.click(screen.getByRole('button', { name: /Sign in/i }))
+
+  await screen.findByRole('button', { name: /Add entry/i })
 })
 
 test('component flow adds, edits, deletes, and restores an entry', async () => {
@@ -447,12 +506,12 @@ test('running trend can be limited to one year', async () => {
   await renderApp([
     {
       id: 'old-run',
-      date: '2025-08-25',
+      date: '2025-08-27',
       running: { distanceKm: 5, time: '25:00' },
     },
     {
       id: 'year-run',
-      date: '2025-08-26',
+      date: '2025-08-28',
       running: { distanceKm: 6, time: '30:00' },
     },
     {
@@ -599,7 +658,13 @@ test('component flow exports the current log as a versioned JSON backup', async 
 
   try {
     await renderApp(initialEntries)
-    await user.click(screen.getByRole('button', { name: /Export JSON/i }))
+    await user.click(screen.getByRole('button', { name: /Open settings/i }))
+    const settingsDialog = await screen.findByRole('dialog', { name: /Settings/i })
+
+    await user.click(within(settingsDialog).getByRole('tab', { name: /Data/i }))
+    await user.click(
+      within(settingsDialog).getByRole('button', { name: /Export JSON/i }),
+    )
 
     assert.equal(exportState.fileName, `training-log-backup-${formatBackupDate()}.json`)
     const backupBlob = exportState.blob
@@ -1329,6 +1394,62 @@ test('admin can update an existing exercise type', async () => {
   assert.match(
     window.localStorage.getItem('training-log:exercise-types') ?? '',
     /"pushUps","label":"Push-ups","kind":"weightedSets"/,
+  )
+})
+
+test('checkbox exercises can be logged and only appear in totals', async () => {
+  const user = userEvent.setup()
+  const { putRequests } = await renderApp()
+
+  await user.click(screen.getByRole('button', { name: /Open settings/i }))
+  const adminDialog = await screen.findByRole('dialog', { name: /Settings/i })
+
+  await user.click(within(adminDialog).getByRole('tab', { name: /Exercises/i }))
+  const addExerciseArea = adminDialog.querySelector('.admin-add-exercise')
+  assert.ok(addExerciseArea instanceof HTMLElement)
+  await user.type(
+    within(addExerciseArea).getByLabelText(/New exercise/i),
+    'Krav Maga',
+  )
+  await user.selectOptions(
+    within(addExerciseArea).getByLabelText<HTMLSelectElement>(/^Type$/i),
+    'checkbox',
+  )
+  await user.click(within(adminDialog).getByRole('button', { name: /^Add$/i }))
+  await user.click(within(adminDialog).getByRole('button', { name: /Save/i }))
+
+  await waitFor(() => {
+    assert.equal(screen.queryByRole('dialog', { name: /Settings/i }), null)
+  })
+  const entryForm = document.querySelector('.training-form')
+  assert.ok(entryForm instanceof HTMLElement)
+  const kravMagaInput = within(entryForm).getByLabelText<HTMLInputElement>(
+    /Krav Maga/i,
+  )
+  assert.equal(kravMagaInput.type, 'checkbox')
+
+  await user.click(kravMagaInput)
+  await user.click(screen.getByRole('button', { name: /Add entry/i }))
+
+  await waitFor(() => {
+    assert.equal(getEntryRows().length, 1)
+  })
+  assert.deepEqual(
+    (putRequests.at(-1)?.body as TrainingEntry[])[0].exercises?.kravMaga,
+    { total: 1 },
+  )
+  assert.match(
+    document.querySelector('.totals-panel')?.textContent ?? '',
+    /Krav Maga/,
+  )
+  assert.doesNotMatch(
+    document.querySelector('.personal-bests-panel')?.textContent ?? '',
+    /Krav Maga/,
+  )
+  assert.equal(
+    within(document.querySelector('.summary-stats-card') as HTMLElement)
+      .queryByRole('button', { name: /Krav Maga/i }),
+    null,
   )
 })
 

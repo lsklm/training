@@ -12,6 +12,9 @@ node_modules
 dist
 dist-ssr
 *.local
+.env
+data/training-log.json
+data/backups/
 
 # Editor directories and files
 .vscode/*

@@ -15,7 +15,7 @@ export type RunningSet = {
   time?: string
 }
 
-export type ExerciseKind = 'sets' | 'weightedSets' | 'distanceTime'
+export type ExerciseKind = 'sets' | 'weightedSets' | 'distanceTime' | 'checkbox'
 
 export type ExerciseValue = {
   total: number

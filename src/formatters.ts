@@ -141,6 +141,10 @@ export const formatExerciseDisplayValue = (
       : ''
   }
 
+  if (exercise.kind === 'checkbox') {
+    return getExerciseValue(source, exercise.key) > 0 ? 'Yes' : ''
+  }
+
   const value = getExerciseValue(source, exercise.key)
 
   return value

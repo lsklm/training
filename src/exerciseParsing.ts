@@ -377,6 +377,10 @@ export const parseExerciseInput = (
   value: string,
   kind: ExerciseKind = 'sets',
 ) => {
+  if (kind === 'checkbox') {
+    return value.trim() ? { total: 1 } : null
+  }
+
   if (kind === 'weightedSets') {
     return parseWeightedExerciseInput(value)
   }
@@ -476,6 +480,10 @@ export const formatExerciseInputValue = (
       (distanceTime
       ? [distanceTime.distanceKm, distanceTime.time].filter(Boolean).join(',')
       : '')
+  }
+
+  if (kind === 'checkbox') {
+    return getExerciseValue(source, exerciseKey) > 0 ? '1' : ''
   }
 
   return (
