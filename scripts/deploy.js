@@ -1,6 +1,5 @@
 import { spawnSync } from 'node:child_process'
 
-const repoUrl = process.env.DEPLOY_REPO ?? 'git@github.com:lsklm/training.git'
 const remoteName = process.env.DEPLOY_REMOTE ?? 'origin'
 const serverHost = process.env.DEPLOY_HOST ?? 'kuvaja'
 const serverPath =
@@ -22,6 +21,35 @@ const run = (command, args, options = {}) => {
   }
 
   return result.stdout?.trim() ?? ''
+}
+
+const runBinary = (command, args, options = {}) => {
+  const result = spawnSync(command, args, {
+    stdio: options.capture ? 'pipe' : 'inherit',
+    maxBuffer: 1024 * 1024 * 100,
+  })
+
+  if (result.status !== 0) {
+    throw new Error(
+      options.errorMessage ?? `${command} ${args.join(' ')} failed.`,
+    )
+  }
+
+  return result.stdout
+}
+
+const runWithInput = (command, args, input, options = {}) => {
+  const result = spawnSync(command, args, {
+    input,
+    stdio: ['pipe', 'inherit', 'inherit'],
+    maxBuffer: 1024 * 1024 * 100,
+  })
+
+  if (result.status !== 0) {
+    throw new Error(
+      options.errorMessage ?? `${command} ${args.join(' ')} failed.`,
+    )
+  }
 }
 
 const shellQuote = (value) => `'${value.replaceAll("'", "'\\''")}'`
@@ -67,24 +95,34 @@ const deploy = () => {
     run('git', ['push', remoteName, branch])
   }
 
+  const archive = runBinary('git', ['archive', '--format=tar', 'HEAD'], {
+    capture: true,
+    errorMessage: 'Could not create deployment archive.',
+  })
+
   const remoteCommands = [
     'set -euo pipefail',
     remotePathAssignment(serverPath),
-    `REPO_URL=${shellQuote(repoUrl)}`,
-    `BRANCH=${shellQuote(branch)}`,
-    'if [ ! -d "$APP_DIR/.git" ]; then',
-    '  mkdir -p "$APP_DIR"',
-    '  git clone --branch "$BRANCH" "$REPO_URL" "$APP_DIR"',
-    'fi',
+    'RELEASE_DIR="$APP_DIR/.deploy/release"',
+    'mkdir -p "$RELEASE_DIR"',
+    'rm -rf "$RELEASE_DIR"',
+    'mkdir -p "$RELEASE_DIR"',
+    'tar -xf - -C "$RELEASE_DIR"',
+    'mkdir -p "$APP_DIR"',
     'cd "$APP_DIR"',
-    'git fetch origin "$BRANCH"',
-    'git reset --hard "origin/$BRANCH"',
+    'find . -mindepth 1 -maxdepth 1 ! -name ".env" ! -name "data" ! -name "node_modules" ! -name ".deploy" -exec rm -rf {} +',
+    'cp -R "$RELEASE_DIR"/. "$APP_DIR"/',
     'npm ci',
     'npm run build',
+    'rm -rf "$RELEASE_DIR"',
     restartCommand,
   ].filter(Boolean)
 
-  run('ssh', [serverHost, `bash -lc ${shellQuote(remoteCommands.join('\n'))}`])
+  runWithInput(
+    'ssh',
+    [serverHost, `bash -lc ${shellQuote(remoteCommands.join('\n'))}`],
+    archive,
+  )
 }
 
 try {

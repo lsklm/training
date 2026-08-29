@@ -96,7 +96,7 @@ Deploy the current branch to `training.kuvaja.ee` with:
 npm run deploy
 ```
 
-The deploy script builds locally, pushes the current branch to `origin`, then SSHes to `kuvaja` and updates:
+The deploy script builds locally, pushes the current branch to `origin`, then uploads the current committed source over SSH to:
 
 ```text
 ~/domeenid/www.kuvaja.ee/training
@@ -111,10 +111,11 @@ Script or PM2 JSON: domeenid/www.kuvaja.ee/training/pm2.json
 
 The PM2 JSON runs `pm2-start.js` from the deployed app directory. The start script loads `.env`, respects the server-provided `PORT` when available, and serves the production build with `npm run preview`.
 
+The server does not need GitHub SSH access. Deployment is sent from your local checkout over `ssh kuvaja`, and preserves `.env`, `data/`, and `node_modules/` on the server.
+
 Configuration defaults:
 
 ```text
-DEPLOY_REPO=git@github.com:lsklm/training.git
 DEPLOY_REMOTE=origin
 DEPLOY_HOST=kuvaja
 DEPLOY_PATH=$HOME/domeenid/www.kuvaja.ee/training
