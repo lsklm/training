@@ -1596,36 +1596,40 @@ function App() {
         updateFormExercise={updateFormExercise}
       />
 
-      <SummaryPanels
-        personalBests={personalBests}
-        personalBestMode={personalBestMode}
-        exerciseTypes={configuredExerciseTypes}
-        periodTotals={periodTotals}
-        totalsVisibility={userPreferences.totalsVisibility}
-        focusSiblingControl={focusSiblingControl}
-        setPersonalBestMode={setPersonalBestMode}
-        scrollToLogDate={scrollToLogDate}
-      />
+      <div className="summary-lower-layout">
+        <SummaryPanels
+          personalBests={personalBests}
+          personalBestMode={personalBestMode}
+          exerciseTypes={configuredExerciseTypes}
+          periodTotals={periodTotals}
+          totalsVisibility={userPreferences.totalsVisibility}
+          focusSiblingControl={focusSiblingControl}
+          setPersonalBestMode={setPersonalBestMode}
+          scrollToLogDate={scrollToLogDate}
+        />
 
-      <SummaryChartSection
-        chartRange={chartRange}
-        chartAggregation={chartAggregation}
-        chartAggregations={chartAggregations}
-        chartRanges={chartRanges}
-        chartMetrics={chartMetrics}
-        chartScales={chartScales}
-        chartSeries={chartSeries}
-        chartDayTargets={chartDayTargets}
-        chartDateLabels={chartDateLabels}
-        visibleMetrics={visibleMetrics}
-        hasChartData={hasChartData}
-        selectedStat={selectedStat}
-        focusSiblingControl={focusSiblingControl}
-        setChartAggregation={setChartAggregation}
-        setChartRange={setChartRange}
-        setSelectedStatDate={setSelectedStatDate}
-        toggleMetric={toggleMetric}
-      />
+        <div className="summary-chart">
+          <SummaryChartSection
+            chartRange={chartRange}
+            chartAggregation={chartAggregation}
+            chartAggregations={chartAggregations}
+            chartRanges={chartRanges}
+            chartMetrics={chartMetrics}
+            chartScales={chartScales}
+            chartSeries={chartSeries}
+            chartDayTargets={chartDayTargets}
+            chartDateLabels={chartDateLabels}
+            visibleMetrics={visibleMetrics}
+            hasChartData={hasChartData}
+            selectedStat={selectedStat}
+            focusSiblingControl={focusSiblingControl}
+            setChartAggregation={setChartAggregation}
+            setChartRange={setChartRange}
+            setSelectedStatDate={setSelectedStatDate}
+            toggleMetric={toggleMetric}
+          />
+        </div>
+      </div>
 
       {trendExerciseOptions.length > 0 && (
         <RunningTrendSection

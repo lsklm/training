@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type {
   ChartAggregation,
   ChartMetric,
@@ -58,25 +59,77 @@ export function SummaryChartSection({
   setSelectedStatDate,
   toggleMetric,
 }: SummaryChartSectionProps) {
+  const [expanded, setExpanded] = useState(
+    () => typeof window === 'undefined' || window.innerWidth > 760,
+  )
+  const [controlsOpen, setControlsOpen] = useState(false)
+
   return (
     <>
-      <div className="section-title-row">
-        <h2 className="section-title" id="stats-title">
+      <div className={`section-title-row collapsible-heading ${expanded ? '' : 'collapsed-heading'} ${controlsOpen ? 'controls-open' : ''}`}>
+        <button
+          type="button"
+          className="summary-collapse-button"
+          aria-label={expanded ? 'Collapse Last 30 Days' : 'Expand Last 30 Days'}
+          aria-controls="stats-panel"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((current) => !current)}
+        >
+          <svg viewBox="0 0 24 24" role="presentation" aria-hidden="true">
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        </button>
+        <h2
+          className="section-title"
+          id="stats-title"
+          tabIndex={0}
+          aria-expanded={expanded}
+          aria-controls="stats-panel"
+          onClick={() => setExpanded((current) => !current)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault()
+              setExpanded((current) => !current)
+            }
+          }}
+        >
           Last {chartRange} Days
         </h2>
-        <SummaryChartControls
-          chartRange={chartRange}
-          chartAggregation={chartAggregation}
-          chartAggregations={chartAggregations}
-          chartRanges={chartRanges}
-          focusSiblingControl={focusSiblingControl}
-          setChartAggregation={setChartAggregation}
-          setChartRange={setChartRange}
-          setSelectedStatDate={setSelectedStatDate}
-        />
+        {expanded && (
+          <button
+            type="button"
+            className="summary-controls-menu-button"
+            aria-label={controlsOpen ? 'Close chart controls' : 'Open chart controls'}
+            aria-expanded={controlsOpen}
+            onClick={() => setControlsOpen((open) => !open)}
+          >
+            <svg viewBox="0 0 24 24" role="presentation" aria-hidden="true">
+              {controlsOpen ? <path d="m6 6 12 12M18 6 6 18" /> : <path d="M4 7h16M4 12h16M4 17h16" />}
+            </svg>
+          </button>
+        )}
+        {expanded && (
+          <div className="collapsible-controls">
+            <SummaryChartControls
+            chartRange={chartRange}
+            chartAggregation={chartAggregation}
+            chartAggregations={chartAggregations}
+            chartRanges={chartRanges}
+            focusSiblingControl={focusSiblingControl}
+            setChartAggregation={setChartAggregation}
+            setChartRange={setChartRange}
+            setSelectedStatDate={setSelectedStatDate}
+            />
+          </div>
+        )}
       </div>
 
-      <section className="stats-panel" aria-labelledby="stats-title">
+      <section
+        className="stats-panel"
+        id="stats-panel"
+        aria-labelledby="stats-title"
+        hidden={!expanded}
+      >
         <div className="stats-card summary-stats-card">
           <SummaryChartSvg
             chartAggregation={chartAggregation}

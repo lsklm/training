@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
 import {
   formatDurationSeconds,
@@ -43,6 +44,13 @@ export function SummaryPanels({
   setPersonalBestMode,
   scrollToLogDate,
 }: SummaryPanelsProps) {
+  const [personalBestsExpanded, setPersonalBestsExpanded] = useState(
+    () => typeof window === 'undefined' || window.innerWidth > 760,
+  )
+  const [totalsExpanded, setTotalsExpanded] = useState(
+    () => typeof window === 'undefined' || window.innerWidth > 760,
+  )
+  const [personalBestControlsOpen, setPersonalBestControlsOpen] = useState(false)
   const distanceTimeExercises = exerciseTypes.filter(
     (exercise) =>
       exercise.kind === 'distanceTime' && totalsVisibility[exercise.key] !== false,
@@ -54,36 +62,86 @@ export function SummaryPanels({
 
   return (
     <>
-      <div className="section-title-row">
-        <h2 className="section-title" id="personal-bests-title">Personal Bests</h2>
-        <div className="chart-controls">
-          <div className="chart-control-group">
-            <span>Best</span>
-            <div className="range-control" aria-label="Personal best mode">
-              {[
-                { label: 'Set', value: 'set' as const },
-                { label: 'Total', value: 'total' as const },
-              ].map((mode) => (
-                <button
-                  type="button"
-                  aria-pressed={personalBestMode === mode.value}
-                  className={personalBestMode === mode.value ? 'active' : ''}
-                  key={mode.value}
-                  onKeyDown={(event) =>
-                    focusSiblingControl(event, 'button', true)
-                  }
-                  onClick={() => setPersonalBestMode(mode.value)}
-                >
-                  {mode.label}
-                </button>
-              ))}
+      <div className="summary-personal-bests">
+        <div className={`section-title-row collapsible-heading ${personalBestsExpanded ? '' : 'collapsed-heading'} ${personalBestControlsOpen ? 'controls-open' : ''}`}>
+        <button
+          type="button"
+          className="summary-collapse-button"
+          aria-label={personalBestsExpanded ? 'Collapse Personal Bests' : 'Expand Personal Bests'}
+          aria-controls="personal-bests-panel"
+          aria-expanded={personalBestsExpanded}
+          onClick={() => setPersonalBestsExpanded((expanded) => !expanded)}
+        >
+          <svg viewBox="0 0 24 24" role="presentation" aria-hidden="true">
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        </button>
+        <h2
+          className="section-title"
+          id="personal-bests-title"
+          tabIndex={0}
+          aria-expanded={personalBestsExpanded}
+          aria-controls="personal-bests-panel"
+          onClick={() => setPersonalBestsExpanded((expanded) => !expanded)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault()
+              setPersonalBestsExpanded((expanded) => !expanded)
+            }
+          }}
+        >
+          Personal Bests
+        </h2>
+        {personalBestsExpanded && (
+          <>
+            <button
+              type="button"
+              className="summary-controls-menu-button"
+              aria-label={personalBestControlsOpen ? 'Close Personal Best controls' : 'Open Personal Best controls'}
+              aria-expanded={personalBestControlsOpen}
+              onClick={() => setPersonalBestControlsOpen((open) => !open)}
+            >
+              <svg viewBox="0 0 24 24" role="presentation" aria-hidden="true">
+                {personalBestControlsOpen ? <path d="m6 6 12 12M18 6 6 18" /> : <path d="M4 7h16M4 12h16M4 17h16" />}
+              </svg>
+            </button>
+            <div className="heading-controls collapsible-controls">
+            <div className="chart-controls">
+              <div className="chart-control-group">
+                <span>Best</span>
+                <div className="range-control" aria-label="Personal best mode">
+                  {[
+                    { label: 'Set', value: 'set' as const },
+                    { label: 'Total', value: 'total' as const },
+                  ].map((mode) => (
+                    <button
+                      type="button"
+                      aria-pressed={personalBestMode === mode.value}
+                      className={personalBestMode === mode.value ? 'active' : ''}
+                      key={mode.value}
+                      onKeyDown={(event) =>
+                        focusSiblingControl(event, 'button', true)
+                      }
+                      onClick={() => setPersonalBestMode(mode.value)}
+                    >
+                      {mode.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
-          </div>
+            </div>
+          </>
+        )}
         </div>
-      </div>
 
-      <section className="personal-bests-panel" aria-labelledby="personal-bests-title">
-        {personalBests.map((best) => (
+        <section
+          className="personal-bests-panel"
+          id="personal-bests-panel"
+          aria-labelledby="personal-bests-title"
+          hidden={!personalBestsExpanded}
+        >
+          {personalBests.map((best) => (
           <button
             type="button"
             className="personal-best-card"
@@ -119,11 +177,47 @@ export function SummaryPanels({
               </>
             )}
           </button>
-        ))}
-      </section>
+          ))}
+        </section>
+      </div>
 
-      <h2 className="section-title" id="totals-title">Totals</h2>
-      <section className="totals-panel" aria-labelledby="totals-title">
+      <div className="summary-totals">
+        <div className={`section-title-row collapsible-heading ${totalsExpanded ? '' : 'collapsed-heading'}`}>
+        <button
+          type="button"
+          className="summary-collapse-button"
+          aria-label={totalsExpanded ? 'Collapse Totals' : 'Expand Totals'}
+          aria-controls="totals-panel"
+          aria-expanded={totalsExpanded}
+          onClick={() => setTotalsExpanded((expanded) => !expanded)}
+        >
+          <svg viewBox="0 0 24 24" role="presentation" aria-hidden="true">
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        </button>
+        <h2
+          className="section-title"
+          id="totals-title"
+          tabIndex={0}
+          aria-expanded={totalsExpanded}
+          aria-controls="totals-panel"
+          onClick={() => setTotalsExpanded((expanded) => !expanded)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault()
+              setTotalsExpanded((expanded) => !expanded)
+            }
+          }}
+        >
+          Totals
+        </h2>
+        </div>
+        <section
+          className="totals-panel"
+          id="totals-panel"
+          aria-labelledby="totals-title"
+          hidden={!totalsExpanded}
+        >
         {[
           { label: 'This Week', totals: periodTotals.week },
           { label: 'This Month', totals: periodTotals.month },
@@ -196,7 +290,8 @@ export function SummaryPanels({
             </dl>
           </article>
         ))}
-      </section>
+        </section>
+      </div>
     </>
   )
 }

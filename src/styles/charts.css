@@ -12,12 +12,22 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 0;
   padding-right: 22px;
+  overflow-x: auto;
+}
+
+.running-trend-chart {
+  min-width: 800px;
 }
 
 .summary-stats-card {
   grid-template-columns: minmax(0, 1fr);
   gap: 0;
   padding-right: 22px;
+  overflow-x: auto;
+}
+
+.summary-stats-card .stats-chart {
+  min-width: 800px;
 }
 
 .stats-chart {
@@ -230,8 +240,7 @@
   gap: 8px;
   margin-top: -28px;
   margin-bottom: 12px;
-  padding-left: 90px;
-  padding-right: 0;
+  padding-inline: 0;
 }
 
 .trend-legend div {
@@ -286,8 +295,7 @@
   overflow-x: visible;
   margin-top: -24px;
   margin-bottom: 12px;
-  padding-left: 72px;
-  padding-right: 0;
+  padding-inline: 0;
 }
 
 .summary-stats-card .stats-legend div {

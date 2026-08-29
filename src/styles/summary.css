@@ -142,3 +142,99 @@
   font-size: 12px;
   font-weight: 700;
 }
+
+.heading-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.collapsible-heading {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 2px;
+}
+
+.collapsible-heading .section-title {
+  padding-inline: 10px;
+  margin-block: 0;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.collapsible-heading .section-title {
+  cursor: pointer;
+}
+
+.collapsible-heading .section-title:focus-visible {
+  outline: 3px solid var(--accent-bg);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+.collapsible-heading {
+  margin-bottom: 12px;
+}
+
+.collapsible-heading .heading-controls {
+  margin-left: auto;
+}
+
+.heading-controls .chart-controls,
+.collapsible-heading .chart-controls {
+  margin-bottom: 0;
+}
+
+.summary-collapse-button {
+  display: inline-grid;
+  place-items: center;
+  align-self: start;
+  width: 32px;
+  height: 32px;
+  min-height: 32px;
+  max-height: 32px;
+  box-sizing: border-box;
+  padding: 0;
+  margin-top: 4px;
+  line-height: 1;
+  background: transparent;
+  color: var(--muted);
+  box-shadow: none;
+}
+
+.collapsed-heading .summary-collapse-button {
+  align-self: center;
+  margin-top: 0;
+  transform: none;
+}
+
+.collapsed-heading .summary-collapse-button:hover {
+  transform: none;
+}
+
+.summary-collapse-button:hover {
+  background: var(--table-hover);
+  color: var(--text-h);
+  transform: none;
+}
+
+.summary-collapse-button svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+  transition: transform 0.16s ease;
+}
+
+.summary-collapse-button[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+
+.summary-controls-menu-button {
+  display: none;
+}

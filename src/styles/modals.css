@@ -12,6 +12,7 @@
 
 .modal {
   width: min(420px, 100%);
+  box-sizing: border-box;
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--card-bg);
@@ -253,11 +254,13 @@
   display: grid;
   gap: 18px;
   margin-top: 18px;
+  min-width: 0;
 }
 
 .admin-settings-section {
   display: grid;
   gap: 12px;
+  min-width: 0;
 }
 
 .admin-preference-groups {
@@ -290,44 +293,17 @@
   gap: 12px;
 }
 
-.admin-preference-date-field {
-  display: inline-flex;
-  align-items: flex-start;
-  flex: 0 0 auto;
-  gap: 7px;
-}
-
-.admin-preference-date-field span {
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 750;
-}
-
-.admin-preference-date-field input {
-  width: 148px;
-  min-height: 34px;
-  border-radius: 999px;
-  padding: 5px 11px;
-  font-size: 12px;
+.admin-preference-controls .chart-control-group > input {
+  width: 132px;
 }
 
 .admin-tabs {
-  display: inline-flex;
-  width: fit-content;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--chip-bg);
   padding: 4px;
 }
 
 .admin-tabs button {
   min-height: 34px;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--muted);
   padding: 6px 14px;
-  box-shadow: none;
 }
 
 .admin-tabs button.active {
@@ -355,6 +331,17 @@
   padding: 7px 8px;
   text-align: left;
   vertical-align: middle;
+}
+
+.admin-exercise-table th:first-child,
+.admin-exercise-table td:first-child {
+  width: 32px;
+  padding-inline: 4px;
+}
+
+.admin-exercise-table th:nth-child(2),
+.admin-exercise-table td:nth-child(2) {
+  padding-left: 0;
 }
 
 .admin-exercise-table th {
@@ -577,18 +564,21 @@
   grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.4fr) minmax(0, 0.9fr);
   align-items: start;
   gap: 12px;
+  min-width: 0;
 }
 
 .admin-data-column {
   display: grid;
   align-self: start;
   gap: 12px;
+  min-width: 0;
 }
 
 .admin-data-group {
   display: grid;
   align-self: start;
   gap: 10px;
+  min-width: 0;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--table-hover);

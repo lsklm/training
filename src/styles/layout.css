@@ -23,7 +23,7 @@
 
 .log-panel {
   padding: 0;
-  overflow: visible;
+  overflow: hidden;
 }
 
 .totals-panel {
@@ -37,6 +37,25 @@
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 12px;
   margin-bottom: 18px;
+}
+
+.personal-bests-panel[hidden],
+.totals-panel[hidden] {
+  display: none;
+}
+
+.summary-lower-layout {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 18px;
+}
+
+.summary-personal-bests {
+  grid-column: auto;
+}
+
+.summary-chart {
+  min-width: 0;
 }
 
 .entry-panel {
@@ -118,26 +137,12 @@
   clip-path: inset(50%);
 }
 
-.theme-switch {
-  display: inline-flex;
-  gap: 2px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--card-bg);
-  padding: 2px;
-  box-shadow: var(--shadow-sm);
-}
-
 .theme-switch button {
   display: inline-grid;
   place-items: center;
   width: 28px;
   min-height: 28px;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--muted);
   padding: 0;
-  box-shadow: none;
 }
 
 .theme-switch button:hover {

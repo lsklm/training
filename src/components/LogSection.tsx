@@ -196,6 +196,10 @@ export function LogSection({
     key: 'date',
     direction: 'desc',
   })
+  const [expanded, setExpanded] = useState(
+    () => typeof window === 'undefined' || window.innerWidth > 760,
+  )
+  const [controlsOpen, setControlsOpen] = useState(false)
   const sortedEntries = useMemo(
     () =>
       [...entries].sort((firstEntry, secondEntry) => {
@@ -242,11 +246,52 @@ export function LogSection({
 
   return (
     <>
-      <div className="section-title-row">
-        <h2 className="section-title" id="log-title">Log</h2>
-        <div className="chart-controls log-controls">
-          <div className="chart-control-group log-control-group">
-            <span className="log-control-heading">Rows</span>
+      <div className={`section-title-row collapsible-heading ${expanded ? '' : 'collapsed-heading'} ${controlsOpen ? 'controls-open' : ''}`}>
+        <button
+          type="button"
+          className="summary-collapse-button"
+          aria-label={expanded ? 'Collapse Log' : 'Expand Log'}
+          aria-controls="log-panel"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((current) => !current)}
+        >
+          <svg viewBox="0 0 24 24" role="presentation" aria-hidden="true">
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        </button>
+        <h2
+          className="section-title"
+          id="log-title"
+          tabIndex={0}
+          aria-expanded={expanded}
+          aria-controls="log-panel"
+          onClick={() => setExpanded((current) => !current)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault()
+              setExpanded((current) => !current)
+            }
+          }}
+        >
+          Log
+        </h2>
+        {expanded && (
+          <>
+            <button
+              type="button"
+              className="summary-controls-menu-button"
+              aria-label={controlsOpen ? 'Close log filters' : 'Open log filters'}
+              aria-expanded={controlsOpen}
+              onClick={() => setControlsOpen((open) => !open)}
+            >
+              <svg viewBox="0 0 24 24" role="presentation" aria-hidden="true">
+                {controlsOpen ? <path d="m6 6 12 12M18 6 6 18" /> : <path d="M4 7h16M4 12h16M4 17h16" />}
+              </svg>
+            </button>
+            <div className="collapsible-controls">
+              <div className="chart-controls">
+          <div className="chart-control-group">
+            <span>Rows</span>
             <div className="range-control log-row-filter" aria-label="Log row filter">
               {[
                 { label: 'All', value: false },
@@ -289,7 +334,7 @@ export function LogSection({
               </button>
             </div>
           </div>
-          <label className="log-filter-field">
+          <label className="chart-control-group">
             <span>Exercise</span>
             <select
               aria-label="Exercise filter"
@@ -304,7 +349,7 @@ export function LogSection({
               ))}
             </select>
           </label>
-          <label className="log-filter-field">
+          <label className="chart-control-group">
             <span>From</span>
             <input
               aria-label="Log start date"
@@ -314,7 +359,7 @@ export function LogSection({
               onChange={(event) => setLogStartDate(event.target.value)}
             />
           </label>
-          <label className="log-filter-field">
+          <label className="chart-control-group">
             <span>To</span>
             <input
               aria-label="Log end date"
@@ -324,7 +369,7 @@ export function LogSection({
               onChange={(event) => setLogEndDate(event.target.value)}
             />
           </label>
-          <label className="log-filter-field">
+          <label className="chart-control-group">
             <span>Search</span>
             <input
               aria-label="Search log"
@@ -333,6 +378,19 @@ export function LogSection({
               onChange={(event) => setLogSearch(event.target.value)}
             />
           </label>
+          <button
+            type="button"
+            className="icon-button log-graph-button"
+            aria-label="Open filtered running graph"
+            title="Filtered running graph"
+            onClick={openFilteredRunningGraph}
+          >
+            <svg viewBox="0 0 24 24" role="presentation" aria-hidden="true">
+              <path d="M4 19V5" />
+              <path d="M4 19h16" />
+              <path d="m7 15 3-4 3 2 4-7 3 5" />
+            </svg>
+          </button>
           {(showOnlyGoalRows || hasLogDateRange || hasLogSearchFilters) && (
             <button
               type="button"
@@ -353,23 +411,18 @@ export function LogSection({
               </svg>
             </button>
           )}
-          <button
-            type="button"
-            className="icon-button log-graph-button"
-            aria-label="Open filtered running graph"
-            title="Filtered running graph"
-            onClick={openFilteredRunningGraph}
-          >
-            <svg viewBox="0 0 24 24" role="presentation" aria-hidden="true">
-              <path d="M4 19V5" />
-              <path d="M4 19h16" />
-              <path d="m7 15 3-4 3 2 4-7 3 5" />
-            </svg>
-          </button>
-        </div>
+              </div>
+            </div>
+          </>
+        )}
       </div>
 
-      <section className="log-panel" aria-labelledby="log-title">
+      <section
+        className="log-panel"
+        id="log-panel"
+        aria-labelledby="log-title"
+        hidden={!expanded}
+      >
         {entries.length > 0 ? (
           <div className="table-scroll">
             <table className="entry-table">

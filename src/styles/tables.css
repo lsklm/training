@@ -1,5 +1,6 @@
 .table-scroll {
-  overflow: visible;
+  max-width: 100%;
+  overflow-x: auto;
   border-radius: 8px;
   background: var(--card-bg);
 }

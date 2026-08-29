@@ -831,10 +831,11 @@ export function AdminSettingsModal({
                         ))}
                       </div>
                     </div>
-                    <label className="admin-preference-date-field">
+                    <label className="chart-control-group">
                       <span>From</span>
                       <input
                         aria-label="Log from"
+                        className="compact-pill-input"
                         type="date"
                         value={draftUserPreferences.logStartDate}
                         onChange={(event) =>

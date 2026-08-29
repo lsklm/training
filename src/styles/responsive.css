@@ -1,4 +1,17 @@
 @media (max-width: 760px) {
+  .modal-backdrop {
+    padding: 12px;
+  }
+
+  .modal,
+  .admin-modal,
+  .edit-modal,
+  .import-modal,
+  .graph-modal {
+    max-height: calc(100vh - 24px);
+    overflow-y: auto;
+  }
+
   .app-shell {
     width: min(100% - 24px, 1180px);
     padding-top: 24px;
@@ -26,11 +39,12 @@
 
   .heading-actions {
     flex-wrap: wrap;
-    justify-content: start;
+    justify-content: flex-end;
   }
 
   .heading-actions p {
     flex-basis: 100%;
+    text-align: right;
   }
 
   .form-grid {
@@ -60,12 +74,106 @@
     gap: 4px;
   }
 
+  .collapsible-heading .section-title {
+    padding-inline: 0;
+  }
+
+  .collapsible-heading {
+    align-items: center;
+    flex-direction: row;
+    justify-content: space-between;
+  }
+
+  .collapsible-heading .heading-controls {
+    margin-left: auto;
+  }
+
   .chart-controls {
-    justify-content: start;
+    justify-content: flex-end;
+    row-gap: 8px;
   }
 
   .totals-panel {
     grid-template-columns: 1fr;
+  }
+
+  .summary-lower-layout {
+    display: block;
+  }
+
+  .admin-preference-groups,
+  .admin-data-groups {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-run-goals {
+    grid-template-columns: 1fr;
+  }
+
+  .summary-personal-bests {
+    margin-bottom: 18px;
+  }
+
+  .collapsible-heading {
+    position: relative;
+    margin-bottom: 18px;
+  }
+
+  .collapsible-heading .summary-collapse-button {
+    align-self: center;
+    margin-top: 0;
+    transform: none;
+  }
+
+  .summary-controls-menu-button {
+    display: inline-grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    min-height: 32px;
+    padding: 0;
+    background: transparent;
+    color: var(--muted);
+    box-shadow: none;
+  }
+
+  .summary-controls-menu-button:hover {
+    background: var(--table-hover);
+    color: var(--text-h);
+    transform: none;
+  }
+
+  .summary-controls-menu-button svg {
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 2;
+  }
+
+  .collapsible-controls {
+    display: none;
+    position: absolute;
+    z-index: 5;
+    top: calc(100% + 8px);
+    right: 0;
+    width: min(360px, calc(100vw - 32px));
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--card-bg);
+    box-shadow: var(--shadow-md);
+  }
+
+  .controls-open .collapsible-controls {
+    display: block;
+  }
+
+  .collapsible-controls .chart-controls {
+    margin: 0;
+    gap: 8px;
   }
 
   .personal-bests-panel {
@@ -98,6 +206,66 @@
   }
 }
 
+@media (max-width: 900px) {
+  .admin-tabs {
+    display: flex;
+    width: 100%;
+    overflow-x: auto;
+  }
+
+  .admin-tabs button {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    padding-inline: 8px;
+  }
+
+  .admin-preference-groups,
+  .admin-data-groups,
+  .admin-run-goals {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-add-exercise {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .admin-add-exercise > label:first-child {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .admin-add-exercise > label:nth-child(2) {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .admin-add-exercise button {
+    grid-column: 1 / 3;
+    grid-row: 2;
+    width: 100%;
+  }
+
+  .admin-exercise-table {
+    min-width: 620px;
+  }
+
+  .admin-exercise-table th:nth-child(2),
+  .admin-exercise-table td:nth-child(2) {
+    width: 180px;
+  }
+
+  .admin-exercise-table th:first-child,
+  .admin-exercise-table td:first-child {
+    width: 26px;
+    padding-inline: 4px;
+  }
+
+  .admin-exercise-table th:nth-child(3),
+  .admin-exercise-table td:nth-child(3) {
+    width: 150px;
+  }
+}
+
 @media (max-width: 520px) {
   .app-shell {
     width: min(100% - 16px, 1180px);
@@ -108,11 +276,23 @@
   }
 
   .form-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .personal-bests-panel {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .totals-panel {
     grid-template-columns: 1fr;
+  }
+
+  .summary-lower-layout {
+    display: block;
+  }
+
+  .summary-personal-bests {
+    grid-column: auto;
   }
 
   .modal-edit-form {
@@ -156,5 +336,23 @@
   button:hover,
   .personal-best-card:hover:not(:disabled) {
     transform: none;
+  }
+}
+
+@media (min-width: 761px) {
+  .admin-modal {
+    width: min(960px, 100%);
+  }
+
+  .summary-lower-layout {
+    row-gap: 28px;
+  }
+
+  .stats-panel {
+    margin-bottom: 28px;
+  }
+
+  .summary-collapse-button {
+    display: none;
   }
 }
