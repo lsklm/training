@@ -295,7 +295,7 @@ const getPersonalBests = (
 
   const distanceTimeBests = sourceExerciseTypes
     .filter((exercise) => exercise.kind === 'distanceTime')
-    .map((exercise) => {
+    .flatMap((exercise) => {
       const bestDistanceEntry = dailyEntries.reduce<TrainingEntry | null>(
         (bestEntry, entry) => {
           const distanceTime = getDistanceTimeActivityValue(entry, exercise)
@@ -354,27 +354,24 @@ const getPersonalBests = (
         ? getDistanceTimeActivityValue(bestPaceEntry, exercise)
         : undefined
 
-      return {
-        key: exercise.key,
-        label: exercise.label,
-        date: bestDistanceEntry?.date ?? bestPaceEntry?.date ?? '',
-        items: [
-          {
-            label: 'Distance',
-            value: bestDistance
-              ? formatStatValue(bestDistance.distanceKm, 'km')
-              : '-',
-            date: bestDistanceEntry?.date ?? '',
-          },
-          {
-            label: 'Pace',
-            value: bestPace?.time
-              ? formatPace(bestPace.distanceKm, bestPace.time)
-              : '-',
-            date: bestPaceEntry?.date ?? '',
-          },
-        ],
-      }
+      return [
+        {
+          key: exercise.key,
+          label: `${exercise.label} distance`,
+          value: bestDistance
+            ? formatStatValue(bestDistance.distanceKm, 'km')
+            : '-',
+          date: bestDistanceEntry?.date ?? '',
+        },
+        {
+          key: exercise.key,
+          label: `${exercise.label} pace`,
+          value: bestPace?.time
+            ? formatPace(bestPace.distanceKm, bestPace.time)
+            : '-',
+          date: bestPaceEntry?.date ?? '',
+        },
+      ]
     })
 
   const exerciseBests = getNonRunningExerciseTypes(sourceExerciseTypes)

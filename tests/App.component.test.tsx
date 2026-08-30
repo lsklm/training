@@ -1022,7 +1022,7 @@ test('personal bests default to best set and can switch to best total', async ()
   assert.match(pushUpsCard.textContent ?? '', /26/)
 })
 
-test('distance and time personal bests share one exercise card', async () => {
+test('distance and time personal bests use separate metric cards', async () => {
   await renderApp([
     {
       id: 'best-distance',
@@ -1039,16 +1039,17 @@ test('distance and time personal bests share one exercise card', async () => {
   const personalBestsSection = document.querySelector('.personal-bests-panel')
   assert.ok(personalBestsSection instanceof HTMLElement)
 
-  const runningCards = within(personalBestsSection).getAllByRole('button', {
-    name: /Running/i,
+  const distanceCard = within(personalBestsSection).getByRole('button', {
+    name: /Running distance/i,
   })
-  assert.equal(runningCards.length, 1)
-  assert.match(runningCards[0].textContent ?? '', /Distance/)
-  assert.match(runningCards[0].textContent ?? '', /5 km/)
-  assert.match(runningCards[0].textContent ?? '', /Pace/)
-  assert.match(runningCards[0].textContent ?? '', /5:00 \/km/)
-  assert.doesNotMatch(personalBestsSection.textContent ?? '', /Running distance/i)
-  assert.doesNotMatch(personalBestsSection.textContent ?? '', /Running pace/i)
+  const paceCard = within(personalBestsSection).getByRole('button', {
+    name: /Running pace/i,
+  })
+
+  assert.match(distanceCard.textContent ?? '', /5 km/)
+  assert.match(distanceCard.textContent ?? '', /12 Aug 2026/)
+  assert.match(paceCard.textContent ?? '', /5:00 \/km/)
+  assert.match(paceCard.textContent ?? '', /13 Aug 2026/)
 })
 
 test('settings can save user preference defaults', async () => {
