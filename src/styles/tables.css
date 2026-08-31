@@ -89,6 +89,10 @@
   font-variant-numeric: tabular-nums;
 }
 
+.entry-table td.checkbox-exercise-cell {
+  text-align: center;
+}
+
 .entry-table th.numeric .sort-header-button {
   justify-content: flex-end;
 }
@@ -161,6 +165,33 @@
 .entry-table td.goal-hit .exercise-total {
   color: var(--danger);
   font-weight: 800;
+}
+
+.log-check-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--border));
+  border-radius: 999px;
+  background: var(--accent-bg);
+  color: var(--accent);
+  vertical-align: middle;
+}
+
+.entry-table td.goal-hit .log-check-icon {
+  border-color: color-mix(in srgb, var(--danger) 42%, var(--border));
+  color: var(--danger);
+}
+
+.log-check-icon svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2.5;
 }
 
 .exercise-total-wrap {

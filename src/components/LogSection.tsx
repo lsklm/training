@@ -588,13 +588,30 @@ export function LogSection({
                           exercise,
                           goalSettings,
                         )
+                        const isCompletedCheckbox =
+                          exercise.kind === 'checkbox' &&
+                          getExerciseValue(entry, exercise.key) > 0
 
                         return (
                           <td
-                            className={`numeric${exerciseSetsTooltip ? ' has-multiple-sets' : ''}${isExerciseGoalHit ? ' goal-hit' : ''}`}
+                            className={`numeric${exercise.kind === 'checkbox' ? ' checkbox-exercise-cell' : ''}${exerciseSetsTooltip ? ' has-multiple-sets' : ''}${isExerciseGoalHit ? ' goal-hit' : ''}`}
                             key={exercise.key}
                           >
-                            {exerciseValue ? (
+                            {isCompletedCheckbox ? (
+                              <span
+                                className="log-check-icon"
+                                role="img"
+                                aria-label={`${exercise.label} completed`}
+                              >
+                                <svg
+                                  viewBox="0 0 24 24"
+                                  role="presentation"
+                                  aria-hidden="true"
+                                >
+                                  <path d="m5 12 5 5L20 7" />
+                                </svg>
+                              </span>
+                            ) : exerciseValue ? (
                               <span
                                 className="exercise-total-wrap"
                                 tabIndex={exerciseSetsTooltip ? 0 : undefined}

@@ -1809,6 +1809,14 @@ test('checkbox exercises can be logged and only appear in totals', async () => {
     (putRequests.at(-1)?.body as TrainingEntry[])[0].exercises?.kravMaga,
     { total: 1 },
   )
+  const kravMagaCell = getEntryRows()[0].querySelector('.checkbox-exercise-cell')
+  assert.ok(kravMagaCell)
+  assert.ok(
+    within(kravMagaCell as HTMLElement).getByRole('img', {
+      name: /Krav Maga completed/i,
+    }),
+  )
+  assert.doesNotMatch(kravMagaCell.textContent ?? '', /Yes/i)
   assert.match(
     document.querySelector('.totals-panel')?.textContent ?? '',
     /Krav Maga/,
