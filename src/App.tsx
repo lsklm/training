@@ -1808,7 +1808,6 @@ function App() {
           downloadBackup={downloadBackup}
           createManualBackup={createManualBackup}
           deleteBackup={deleteBackup}
-          saveApiBaseUrl={saveApiBaseUrl}
           clearAllEntries={clearAllEntries}
           onUnauthorized={handleUnauthorized}
           closeAdmin={closeAdmin}
