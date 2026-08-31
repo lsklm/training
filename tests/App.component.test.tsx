@@ -894,6 +894,100 @@ test('settings data tab creates a manual backup', async () => {
   assert.ok(within(settingsDialog).getByText(/Manual/i))
 })
 
+test('settings data tab downloads a backup', async () => {
+  const user = userEvent.setup()
+  const backupFileName = 'training-log-20260829120000000-manual.json'
+  const backupContent = {
+    schemaVersion: 3,
+    entries: [{ id: 'backup-entry', date: '2026-08-29' }],
+  }
+  const exportState: { blob?: Blob; fileName: string } = { fileName: '' }
+  const originalCreateObjectUrl = URL.createObjectURL
+  const originalRevokeObjectUrl = URL.revokeObjectURL
+  const originalAnchorClick = HTMLAnchorElement.prototype.click
+
+  URL.createObjectURL = (blob) => {
+    if (blob instanceof Blob) {
+      exportState.blob = blob
+    }
+    return 'blob:test-backup-download'
+  }
+  URL.revokeObjectURL = () => undefined
+  HTMLAnchorElement.prototype.click = function click() {
+    exportState.fileName = this.download
+  }
+
+  globalThis.fetch = async (input, init) => {
+    const url = String(input)
+
+    if (url.endsWith('/api/auth/session')) {
+      return new Response(
+        JSON.stringify({ enabled: false, authenticated: true }),
+        {
+          headers: { 'Content-Type': 'application/json' },
+          status: 200,
+        },
+      )
+    }
+
+    if (url.includes('/api/backups?') && !init?.method) {
+      assert.equal(
+        new URL(url, 'http://localhost').searchParams.get('fileName'),
+        backupFileName,
+      )
+
+      return new Response(JSON.stringify(backupContent), {
+        headers: { 'Content-Type': 'application/json' },
+        status: 200,
+      })
+    }
+
+    if (url.endsWith('/api/backups') && !init?.method) {
+      return new Response(
+        JSON.stringify([
+          {
+            fileName: backupFileName,
+            reason: 'manual',
+            createdAt: '2026-08-29T12:00:00.000Z',
+            size: 120,
+          },
+        ]),
+        {
+          headers: { 'Content-Type': 'application/json' },
+          status: 200,
+        },
+      )
+    }
+
+    return new Response(JSON.stringify(createTrainingLogFile([])), {
+      headers: { 'Content-Type': 'application/json' },
+      status: 200,
+    })
+  }
+
+  try {
+    render(<App />)
+
+    await screen.findByText(/No saved entries yet/i)
+    await user.click(screen.getByRole('button', { name: /Open settings/i }))
+    const settingsDialog = await screen.findByRole('dialog', { name: /Settings/i })
+
+    await user.click(within(settingsDialog).getByRole('tab', { name: /Data/i }))
+    await user.click(within(settingsDialog).getByRole('button', { name: /^Download$/i }))
+
+    await screen.findByText(/Downloaded backup/i)
+    assert.equal(exportState.fileName, backupFileName)
+    assert.deepEqual(
+      JSON.parse(await exportState.blob?.text() ?? '') as unknown,
+      backupContent,
+    )
+  } finally {
+    URL.createObjectURL = originalCreateObjectUrl
+    URL.revokeObjectURL = originalRevokeObjectUrl
+    HTMLAnchorElement.prototype.click = originalAnchorClick
+  }
+})
+
 test('settings data tab deletes a backup', async () => {
   const user = userEvent.setup()
   let deleteRequested = false

@@ -561,7 +561,7 @@
 
 .admin-data-groups {
   display: grid;
-  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.4fr) minmax(0, 0.9fr);
+  grid-template-columns: minmax(220px, 0.8fr) minmax(0, 1.8fr);
   align-items: start;
   gap: 12px;
   min-width: 0;
@@ -686,7 +686,7 @@
 
 .admin-backup-actions {
   display: grid;
-  grid-template-columns: minmax(74px, 1fr) 34px;
+  grid-template-columns: 34px minmax(74px, 1fr) 34px;
   gap: 6px;
 }
 

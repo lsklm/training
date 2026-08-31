@@ -37,6 +37,7 @@ type AdminSettingsModalProps = {
   exportSettings: () => void
   importSettings: (file: File) => Promise<TrainingSettingsFile | null>
   restoreBackup: (fileName: string) => Promise<void>
+  downloadBackup: (fileName: string) => Promise<void>
   createManualBackup: () => Promise<TrainingLogBackup[] | null>
   deleteBackup: (fileName: string) => Promise<TrainingLogBackup[] | null>
   clearAllEntries: () => void
@@ -126,6 +127,7 @@ export function AdminSettingsModal({
   exportSettings,
   importSettings,
   restoreBackup,
+  downloadBackup,
   createManualBackup,
   deleteBackup,
   clearAllEntries,
@@ -156,6 +158,7 @@ export function AdminSettingsModal({
   const [backups, setBackups] = useState<TrainingLogBackup[]>([])
   const [backupsLoading, setBackupsLoading] = useState(false)
   const [backupError, setBackupError] = useState('')
+  const [downloadFileName, setDownloadFileName] = useState('')
   const [restoreFileName, setRestoreFileName] = useState('')
   const [deleteFileName, setDeleteFileName] = useState('')
   const [deleteConfirmFileName, setDeleteConfirmFileName] = useState('')
@@ -207,6 +210,17 @@ export function AdminSettingsModal({
       setBackupsLoading(false)
     }
   }, [onUnauthorized])
+
+  const downloadSelectedBackup = useCallback(async (fileName: string) => {
+    setDownloadFileName(fileName)
+    setBackupError('')
+
+    try {
+      await downloadBackup(fileName)
+    } finally {
+      setDownloadFileName('')
+    }
+  }, [downloadBackup])
 
   const restoreSelectedBackup = useCallback(async (fileName: string) => {
     setRestoreFileName(fileName)
@@ -1211,6 +1225,47 @@ export function AdminSettingsModal({
                       />
                     </div>
                   </section>
+
+                  <section
+                    className="admin-data-group danger-zone"
+                    aria-labelledby="clear-data-title"
+                  >
+                    <h4 id="clear-data-title">Clear All</h4>
+                    <p>
+                      This creates a backup first, then removes every log entry.
+                    </p>
+                    {clearConfirmOpen ? (
+                      <div className="admin-clear-confirm">
+                        <button
+                          type="button"
+                          className="danger-button"
+                          onClick={() => {
+                            clearAllEntries()
+                            setClearConfirmOpen(false)
+                            void loadBackups()
+                          }}
+                        >
+                          Confirm clear all
+                        </button>
+                        <button
+                          type="button"
+                          className="secondary-button"
+                          onClick={() => setClearConfirmOpen(false)}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        className="danger-button"
+                        onClick={() => setClearConfirmOpen(true)}
+                        disabled={entryCount === 0}
+                      >
+                        Clear all data
+                      </button>
+                    )}
+                  </section>
                 </div>
 
                 <section
@@ -1263,10 +1318,42 @@ export function AdminSettingsModal({
                           <div className="admin-backup-actions">
                             <button
                               type="button"
+                              className="secondary-button icon-button"
+                              aria-label="Download"
+                              title={
+                                downloadFileName === backup.fileName
+                                  ? 'Downloading'
+                                  : 'Download backup'
+                              }
+                              onClick={() =>
+                                void downloadSelectedBackup(backup.fileName)
+                              }
+                              disabled={
+                                downloadFileName !== '' ||
+                                restoreFileName !== '' ||
+                                deleteFileName !== ''
+                              }
+                            >
+                              <svg
+                                viewBox="0 0 24 24"
+                                role="presentation"
+                                aria-hidden="true"
+                              >
+                                <path d="M12 3v12" />
+                                <path d="m7 10 5 5 5-5" />
+                                <path d="M5 21h14" />
+                              </svg>
+                            </button>
+                            <button
+                              type="button"
                               onClick={() =>
                                 void restoreSelectedBackup(backup.fileName)
                               }
-                              disabled={restoreFileName !== '' || deleteFileName !== ''}
+                              disabled={
+                                downloadFileName !== '' ||
+                                restoreFileName !== '' ||
+                                deleteFileName !== ''
+                              }
                             >
                               {restoreFileName === backup.fileName
                                 ? 'Restoring'
@@ -1279,7 +1366,10 @@ export function AdminSettingsModal({
                                 onClick={() =>
                                   void deleteSelectedBackup(backup.fileName)
                                 }
-                                disabled={deleteFileName !== ''}
+                                disabled={
+                                  downloadFileName !== '' ||
+                                  deleteFileName !== ''
+                                }
                               >
                                 {deleteFileName === backup.fileName
                                   ? 'Deleting'
@@ -1294,7 +1384,11 @@ export function AdminSettingsModal({
                                 onClick={() =>
                                   setDeleteConfirmFileName(backup.fileName)
                                 }
-                                disabled={restoreFileName !== '' || deleteFileName !== ''}
+                                disabled={
+                                  downloadFileName !== '' ||
+                                  restoreFileName !== '' ||
+                                  deleteFileName !== ''
+                                }
                               >
                                 <svg
                                   viewBox="0 0 24 24"
@@ -1313,47 +1407,6 @@ export function AdminSettingsModal({
                         </div>
                       ))}
                     </div>
-                  )}
-                </section>
-
-                <section
-                  className="admin-data-group danger-zone"
-                  aria-labelledby="clear-data-title"
-                >
-                  <h4 id="clear-data-title">Clear All</h4>
-                  <p>
-                    This creates a backup first, then removes every log entry.
-                  </p>
-                  {clearConfirmOpen ? (
-                    <div className="admin-clear-confirm">
-                      <button
-                        type="button"
-                        className="danger-button"
-                        onClick={() => {
-                          clearAllEntries()
-                          setClearConfirmOpen(false)
-                          void loadBackups()
-                        }}
-                      >
-                        Confirm clear all
-                      </button>
-                      <button
-                        type="button"
-                        className="secondary-button"
-                        onClick={() => setClearConfirmOpen(false)}
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      className="danger-button"
-                      onClick={() => setClearConfirmOpen(true)}
-                      disabled={entryCount === 0}
-                    >
-                      Clear all data
-                    </button>
                   )}
                 </section>
               </div>

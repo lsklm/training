@@ -36,6 +36,9 @@ const sendJson = (
   response.end(JSON.stringify(payload))
 }
 
+const getQueryParam = (request: IncomingMessage, key: string) =>
+  new URL(request.url ?? '/', 'http://localhost').searchParams.get(key) ?? ''
+
 const getBackupReason = (request: IncomingMessage): BackupReason | null => {
   const header = request.headers['x-training-log-backup-reason']
   const reason = Array.isArray(header) ? header[0] : header
@@ -115,6 +118,21 @@ export const createTrainingLogBackupApi =
   async (request: IncomingMessage, response: ServerResponse) => {
     try {
       if (request.method === 'GET') {
+        const fileName = getQueryParam(request, 'fileName')
+
+        if (fileName) {
+          const backupData = await readBackup(dataFilePath, fileName)
+
+          response.statusCode = 200
+          response.setHeader('Content-Type', 'application/json')
+          response.setHeader(
+            'Content-Disposition',
+            `attachment; filename="${fileName}"`,
+          )
+          response.end(backupData)
+          return
+        }
+
         sendJson(response, 200, await listBackups(dataFilePath))
         return
       }

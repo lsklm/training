@@ -22,10 +22,12 @@ const createMockRequest = (
   method: string,
   body = '',
   headers: IncomingMessage['headers'] = {},
+  url = '/',
 ) => {
   const request = new EventEmitter() as IncomingMessage
   request.method = method
   request.headers = headers
+  request.url = url
 
   queueMicrotask(() => {
     if (body) {
@@ -96,6 +98,7 @@ const callBackupApi = async (
   options: {
     initialData?: unknown
     backups?: Record<string, unknown>
+    url?: string
   } = {},
 ) => {
   const tempDir = await mkdtemp(join(tmpdir(), 'training-log-backup-api-'))
@@ -117,7 +120,7 @@ const callBackupApi = async (
       )
     }
 
-    const request = createMockRequest(method, body)
+    const request = createMockRequest(method, body, {}, options.url)
 
     await createTrainingLogBackupApi(dataFilePath)(
       request,
@@ -392,6 +395,31 @@ test('backup API lists timestamped backups newest first', async () => {
         },
       ],
     )
+  } finally {
+    await cleanupApiCall(apiCall)
+  }
+})
+
+test('backup API downloads a selected backup', async () => {
+  const backupContent = {
+    schemaVersion: 3,
+    entries: [{ id: 'downloaded', date: '2026-08-25' }],
+  }
+  const apiCall = await callBackupApi('GET', '', {
+    url: '/?fileName=training-log-20260825090000000-manual.json',
+    backups: {
+      'training-log-20260825090000000-manual.json': backupContent,
+    },
+  })
+
+  try {
+    assert.equal(apiCall.response.statusCode, 200)
+    assert.equal(apiCall.response.headers['Content-Type'], 'application/json')
+    assert.equal(
+      apiCall.response.headers['Content-Disposition'],
+      'attachment; filename="training-log-20260825090000000-manual.json"',
+    )
+    assert.deepEqual(JSON.parse(apiCall.response.body) as unknown, backupContent)
   } finally {
     await cleanupApiCall(apiCall)
   }

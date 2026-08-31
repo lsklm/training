@@ -1396,6 +1396,46 @@ function App() {
     }
   }
 
+  const downloadBackup = async (fileName: string) => {
+    setSaveStatus({
+      type: 'saving',
+      message: 'Downloading backup...',
+    })
+
+    try {
+      const response = await fetch(
+        `${backupsApiPath}?fileName=${encodeURIComponent(fileName)}`,
+      )
+
+      if (response.status === 401) {
+        handleUnauthorized()
+        return
+      }
+
+      if (!response.ok) {
+        throw new Error('Unable to download backup.')
+      }
+
+      const backupBlob = await response.blob()
+      const backupUrl = URL.createObjectURL(backupBlob)
+      const downloadLink = document.createElement('a')
+
+      downloadLink.href = backupUrl
+      downloadLink.download = fileName
+      downloadLink.click()
+      URL.revokeObjectURL(backupUrl)
+      setSaveStatus({
+        type: 'saved',
+        message: 'Downloaded backup.',
+      })
+    } catch {
+      setSaveStatus({
+        type: 'error',
+        message: 'Could not download the selected backup.',
+      })
+    }
+  }
+
   const createManualBackup = async (): Promise<TrainingLogBackup[] | null> => {
     setSaveStatus({
       type: 'saving',
@@ -1710,6 +1750,7 @@ function App() {
           exportSettings={exportSettings}
           importSettings={importSettings}
           restoreBackup={restoreBackup}
+          downloadBackup={downloadBackup}
           createManualBackup={createManualBackup}
           deleteBackup={deleteBackup}
           clearAllEntries={clearAllEntries}
