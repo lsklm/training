@@ -721,6 +721,7 @@ function App() {
   const highlightTimeoutRef = useRef<number | null>(null)
   const settingsLoadAttemptedRef = useRef(false)
   const logDateDefaultsAppliedRef = useRef(false)
+  const skipNextSessionLoadRef = useRef(false)
   const [highlightedLogDate, setHighlightedLogDate] = useState<string | null>(null)
 
   const applyTrainingSettings = useCallback(
@@ -831,11 +832,14 @@ function App() {
   const closeImport = useCallback(() => setImportPreview(null), [setImportPreview])
   const closeAdmin = useCallback(() => setAdminOpen(false), [])
 
-  const saveApiBaseUrl = useCallback((nextApiBaseUrl: string) => {
+  const saveApiBaseUrl = useCallback((
+    nextApiBaseUrl: string,
+    options: { checkSession?: boolean } = {},
+  ) => {
     const normalizedApiBaseUrl = normalizeApiBaseUrl(nextApiBaseUrl)
 
     if (normalizedApiBaseUrl === apiBaseUrl) {
-      return
+      return normalizedApiBaseUrl
     }
 
     if (normalizedApiBaseUrl) {
@@ -846,10 +850,14 @@ function App() {
 
     settingsLoadAttemptedRef.current = false
     logDateDefaultsAppliedRef.current = false
+    skipNextSessionLoadRef.current = options.checkSession === false
     setSettingsReady(false)
     setAuthError('')
-    setAuthStatus('checking')
+    if (options.checkSession !== false) {
+      setAuthStatus('checking')
+    }
     setApiBaseUrl(normalizedApiBaseUrl)
+    return normalizedApiBaseUrl
   }, [apiBaseUrl])
   const closeGraph = useCallback(() => setGraphOpen(false), [])
   const {
@@ -907,6 +915,11 @@ function App() {
   } = useUndoDelete({ entries, saveEntries })
 
   useEffect(() => {
+    if (skipNextSessionLoadRef.current) {
+      skipNextSessionLoadRef.current = false
+      return
+    }
+
     const loadSession = async () => {
       try {
         const response = await fetchApi(authSessionApiPath, apiBaseUrl)
@@ -934,23 +947,25 @@ function App() {
     void loadSession()
   }, [apiBaseUrl])
 
-  const login = async (password: string) => {
+  const login = async (password: string, nextApiBaseUrl = apiBaseUrl) => {
     setAuthError('')
 
     try {
-      const response = await fetchApi(authLoginApiPath, apiBaseUrl, {
+      const response = await fetchApi(authLoginApiPath, nextApiBaseUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ password }),
       })
 
       if (!response.ok) {
-        throw new Error('Incorrect password.')
+        setAuthError('Incorrect password.')
+        setAuthStatus('unauthenticated')
+        return
       }
 
       setAuthStatus('authenticated')
     } catch {
-      setAuthError('Incorrect password.')
+      setAuthError('Could not reach the configured API address.')
       setAuthStatus('unauthenticated')
     }
   }
@@ -1640,7 +1655,14 @@ function App() {
   }
 
   if (!authenticated) {
-    return <LoginScreen error={authError} login={login} />
+    return (
+      <LoginScreen
+        apiBaseUrl={apiBaseUrl}
+        error={authError}
+        login={login}
+        saveApiBaseUrl={saveApiBaseUrl}
+      />
+    )
   }
 
   return (

@@ -143,6 +143,58 @@ test('login screen gates the app when auth is enabled', async () => {
   await screen.findByRole('button', { name: /Add entry/i })
 })
 
+test('login screen can clear a saved remote API address', async () => {
+  const user = userEvent.setup()
+  const requestedUrls: string[] = []
+
+  window.localStorage.setItem(
+    'training-log:api-base-url',
+    'https://training.kuvaja.ee',
+  )
+
+  globalThis.fetch = async (input) => {
+    const url = String(input)
+    requestedUrls.push(url)
+
+    if (url === 'https://training.kuvaja.ee/api/auth/session') {
+      throw new Error('Remote API unavailable.')
+    }
+
+    if (url.endsWith('/api/auth/session')) {
+      return new Response(
+        JSON.stringify({ enabled: true, authenticated: false }),
+        {
+          headers: { 'Content-Type': 'application/json' },
+          status: 200,
+        },
+      )
+    }
+
+    if (url.endsWith('/api/auth/login')) {
+      return new Response(JSON.stringify({ authenticated: true }), {
+        headers: { 'Content-Type': 'application/json' },
+        status: 200,
+      })
+    }
+
+    return new Response(JSON.stringify(createTrainingLogFile([])), {
+      headers: { 'Content-Type': 'application/json' },
+      status: 200,
+    })
+  }
+
+  render(<App />)
+
+  await screen.findByText(/Could not check login status/i)
+  await user.clear(screen.getByLabelText(/API address/i))
+  await user.type(screen.getByLabelText(/Password/i), 'secret')
+  await user.click(screen.getByRole('button', { name: /Sign in/i }))
+
+  await screen.findByRole('button', { name: /Add entry/i })
+  assert.equal(window.localStorage.getItem('training-log:api-base-url'), null)
+  assert.ok(requestedUrls.includes('/api/auth/login'))
+})
+
 test('expired sessions return to the login screen on protected API responses', async () => {
   const user = userEvent.setup()
 
