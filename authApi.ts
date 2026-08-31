@@ -7,6 +7,7 @@ const sessions = new Set<string>()
 type AuthConfig = {
   password?: string
   secureCookie?: boolean
+  allowedOrigins?: string[]
 }
 
 const readRequestBody = (request: IncomingMessage) =>
@@ -75,21 +76,84 @@ const getSessionToken = (request: IncomingMessage) =>
 const isAuthenticated = (request: IncomingMessage, config: AuthConfig) =>
   !isAuthEnabled(config) || sessions.has(getSessionToken(request))
 
-const getCookieFlags = (config: AuthConfig) =>
+const defaultAllowedOriginPattern =
+  /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/
+
+const getAllowedOrigins = (config: AuthConfig) => [
+  ...(config.allowedOrigins ?? []),
+  ...(process.env.TRAINING_LOG_ALLOWED_ORIGINS ?? '')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean),
+]
+
+const isCorsOriginAllowed = (origin: string, config: AuthConfig) =>
+  defaultAllowedOriginPattern.test(origin) ||
+  getAllowedOrigins(config).includes(origin)
+
+const applyCorsHeaders = (
+  request: IncomingMessage,
+  response: ServerResponse,
+  config: AuthConfig,
+) => {
+  const origin = request.headers.origin
+
+  if (typeof origin !== 'string' || !isCorsOriginAllowed(origin, config)) {
+    return false
+  }
+
+  response.setHeader('Access-Control-Allow-Origin', origin)
+  response.setHeader('Access-Control-Allow-Credentials', 'true')
+  response.setHeader(
+    'Access-Control-Allow-Headers',
+    'Content-Type, X-Training-Log-Backup-Reason',
+  )
+  response.setHeader(
+    'Access-Control-Allow-Methods',
+    'GET, HEAD, POST, PUT, DELETE, OPTIONS',
+  )
+  response.setHeader('Vary', 'Origin')
+
+  return true
+}
+
+const shouldUseCrossSiteCookie = (
+  request: IncomingMessage,
+  config: AuthConfig,
+) => {
+  const origin = request.headers.origin
+
+  return typeof origin === 'string' && isCorsOriginAllowed(origin, config)
+}
+
+const getCookieFlags = (config: AuthConfig, request: IncomingMessage) =>
   [
     'HttpOnly',
     'Path=/',
-    'SameSite=Strict',
+    shouldUseCrossSiteCookie(request, config) ? 'SameSite=None' : 'SameSite=Strict',
     'Max-Age=2592000',
-    config.secureCookie || process.env.TRAINING_LOG_SECURE_COOKIE === 'true'
+    shouldUseCrossSiteCookie(request, config) ||
+    config.secureCookie ||
+    process.env.TRAINING_LOG_SECURE_COOKIE === 'true'
       ? 'Secure'
       : '',
   ]
     .filter(Boolean)
     .join('; ')
 
-const clearAuthCookie =
-  `${authCookieName}=; HttpOnly; Path=/; SameSite=Strict; Max-Age=0`
+const getClearAuthCookie = (request: IncomingMessage, config: AuthConfig) =>
+  [
+    `${authCookieName}=`,
+    'HttpOnly',
+    'Path=/',
+    shouldUseCrossSiteCookie(request, config)
+      ? 'SameSite=None'
+      : 'SameSite=Strict',
+    'Max-Age=0',
+    shouldUseCrossSiteCookie(request, config) ? 'Secure' : '',
+  ]
+    .filter(Boolean)
+    .join('; ')
 
 export const createAuthApi =
   (config: AuthConfig = {}) =>
@@ -99,6 +163,13 @@ export const createAuthApi =
     next: () => void,
   ) => {
     const requestUrl = request.url ?? ''
+    applyCorsHeaders(request, response, config)
+
+    if (requestUrl.startsWith('/api/') && request.method === 'OPTIONS') {
+      response.statusCode = 204
+      response.end()
+      return
+    }
 
     if (requestUrl.startsWith('/data/')) {
       sendJson(response, 404, { error: 'Not found.' })
@@ -145,7 +216,7 @@ export const createAuthApi =
       sessions.add(token)
       response.setHeader(
         'Set-Cookie',
-        `${authCookieName}=${encodeURIComponent(token)}; ${getCookieFlags(config)}`,
+        `${authCookieName}=${encodeURIComponent(token)}; ${getCookieFlags(config, request)}`,
       )
       sendJson(response, 200, { authenticated: true })
       return
@@ -158,7 +229,7 @@ export const createAuthApi =
         sessions.delete(token)
       }
 
-      response.setHeader('Set-Cookie', clearAuthCookie)
+      response.setHeader('Set-Cookie', getClearAuthCookie(request, config))
       sendJson(response, 200, { authenticated: false })
       return
     }

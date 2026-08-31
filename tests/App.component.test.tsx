@@ -21,6 +21,7 @@ import {
 } from '../src/settingsData.js'
 
 type PutRequest = {
+  url: string
   body: unknown
   headers: Headers
 }
@@ -52,7 +53,7 @@ const setupFetch = (initialEntries: TrainingEntry[] = []) => {
       const headers = new Headers(init.headers)
       const body = JSON.parse(String(init.body)) as unknown
 
-      putRequests.push({ body, headers })
+      putRequests.push({ url, body, headers })
 
       return new Response(JSON.stringify(Array.isArray(body) ? body : []), {
         headers: { 'Content-Type': 'application/json' },
@@ -1082,6 +1083,45 @@ test('settings data tab clears all entries with a backup', async () => {
   const clearRequest = putRequests.at(-1)
   assert.equal(clearRequest?.headers.get('x-training-log-backup-reason'), 'clear')
   assert.deepEqual(clearRequest?.body, [])
+})
+
+test('settings data tab can switch to a remote API address', async () => {
+  const user = userEvent.setup()
+  const { putRequests } = await renderApp()
+  const remoteApiBaseUrl = 'https://training.kuvaja.ee'
+
+  await user.click(screen.getByRole('button', { name: /Open settings/i }))
+  const settingsDialog = await screen.findByRole('dialog', { name: /Settings/i })
+
+  await user.click(within(settingsDialog).getByRole('tab', { name: /Data/i }))
+  await user.type(
+    within(settingsDialog).getByLabelText(/API address/i),
+    `${remoteApiBaseUrl}/api/`,
+  )
+  await user.click(within(settingsDialog).getByRole('button', { name: /Save/i }))
+
+  await waitFor(() => {
+    assert.equal(
+      window.localStorage.getItem('training-log:api-base-url'),
+      remoteApiBaseUrl,
+    )
+  })
+
+  const entryForm = document.querySelector('.training-form')
+  assert.ok(entryForm instanceof HTMLElement)
+
+  await user.clear(within(entryForm).getByLabelText(/^Date$/i))
+  await user.type(within(entryForm).getByLabelText(/^Date$/i), '2026-08-12')
+  await user.type(within(entryForm).getByLabelText(/Running/i), '2.8,15:00')
+  await user.click(screen.getByRole('button', { name: /Add entry/i }))
+
+  await waitFor(() => {
+    assert.ok(
+      putRequests.some(
+        (request) => request.url === `${remoteApiBaseUrl}/api/entries`,
+      ),
+    )
+  })
 })
 
 test('personal bests default to best set and can switch to best total', async () => {

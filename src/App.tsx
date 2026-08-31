@@ -64,6 +64,12 @@ import { useEntryForm } from './hooks/useEntryForm.js'
 import { useModals } from './hooks/useModals.js'
 import { useUndoDelete } from './hooks/useUndoDelete.js'
 import { useImportExport } from './useImportExport.js'
+import {
+  apiBaseUrlStorageKey,
+  fetchApi,
+  getStoredApiBaseUrl,
+  normalizeApiBaseUrl,
+} from './apiClient.js'
 import { AppHeader } from './components/AppHeader.js'
 import {
   AdminSettingsModal,
@@ -625,6 +631,7 @@ function App() {
   >('checking')
   const [authEnabled, setAuthEnabled] = useState(false)
   const [authError, setAuthError] = useState('')
+  const [apiBaseUrl, setApiBaseUrl] = useState(getStoredApiBaseUrl)
   const authenticated = authStatus === 'authenticated'
   const handleUnauthorized = useCallback(() => {
     setAuthStatus('unauthenticated')
@@ -638,7 +645,7 @@ function App() {
     saveEntries,
     replaceEntries,
     setSaveStatus,
-  } = useEntries(authenticated, handleUnauthorized)
+  } = useEntries(authenticated, handleUnauthorized, apiBaseUrl)
   const [userPreferences, setUserPreferences] = useState<UserPreferences>(
     getStoredUserPreferences,
   )
@@ -768,7 +775,7 @@ function App() {
         goalSettings: nextGoalSettings,
       })
 
-      const response = await fetch(settingsApiPath, {
+      const response = await fetchApi(settingsApiPath, apiBaseUrl, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(settingsFile),
@@ -779,7 +786,7 @@ function App() {
         throw new Error('Authentication required.')
       }
     },
-    [handleUnauthorized],
+    [apiBaseUrl, handleUnauthorized],
   )
 
   const saveExerciseTypes = useCallback((nextExerciseTypes: ExerciseType[]) => {
@@ -823,6 +830,27 @@ function App() {
 
   const closeImport = useCallback(() => setImportPreview(null), [setImportPreview])
   const closeAdmin = useCallback(() => setAdminOpen(false), [])
+
+  const saveApiBaseUrl = useCallback((nextApiBaseUrl: string) => {
+    const normalizedApiBaseUrl = normalizeApiBaseUrl(nextApiBaseUrl)
+
+    if (normalizedApiBaseUrl === apiBaseUrl) {
+      return
+    }
+
+    if (normalizedApiBaseUrl) {
+      window.localStorage.setItem(apiBaseUrlStorageKey, normalizedApiBaseUrl)
+    } else {
+      window.localStorage.removeItem(apiBaseUrlStorageKey)
+    }
+
+    settingsLoadAttemptedRef.current = false
+    logDateDefaultsAppliedRef.current = false
+    setSettingsReady(false)
+    setAuthError('')
+    setAuthStatus('checking')
+    setApiBaseUrl(normalizedApiBaseUrl)
+  }, [apiBaseUrl])
   const closeGraph = useCallback(() => setGraphOpen(false), [])
   const {
     editingId,
@@ -881,7 +909,7 @@ function App() {
   useEffect(() => {
     const loadSession = async () => {
       try {
-        const response = await fetch(authSessionApiPath)
+        const response = await fetchApi(authSessionApiPath, apiBaseUrl)
 
         if (!response.ok) {
           throw new Error('Unable to check session.')
@@ -904,13 +932,13 @@ function App() {
     }
 
     void loadSession()
-  }, [])
+  }, [apiBaseUrl])
 
   const login = async (password: string) => {
     setAuthError('')
 
     try {
-      const response = await fetch(authLoginApiPath, {
+      const response = await fetchApi(authLoginApiPath, apiBaseUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ password }),
@@ -928,7 +956,9 @@ function App() {
   }
 
   const logout = async () => {
-    await fetch(authLogoutApiPath, { method: 'POST' }).catch(() => undefined)
+    await fetchApi(authLogoutApiPath, apiBaseUrl, { method: 'POST' }).catch(
+      () => undefined,
+    )
     setAuthStatus('unauthenticated')
     setAuthError('')
   }
@@ -942,7 +972,7 @@ function App() {
 
     const loadSettings = async () => {
       try {
-        const response = await fetch(settingsApiPath)
+        const response = await fetchApi(settingsApiPath, apiBaseUrl)
 
         if (response.status === 401) {
           handleUnauthorized()
@@ -982,6 +1012,7 @@ function App() {
     void loadSettings()
   }, [
     applyTrainingSettings,
+    apiBaseUrl,
     authenticated,
     configuredExerciseTypes,
     goalSettings,
@@ -1362,7 +1393,7 @@ function App() {
     })
 
     try {
-      const response = await fetch(backupsApiPath, {
+      const response = await fetchApi(backupsApiPath, apiBaseUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ fileName }),
@@ -1403,8 +1434,9 @@ function App() {
     })
 
     try {
-      const response = await fetch(
+      const response = await fetchApi(
         `${backupsApiPath}?fileName=${encodeURIComponent(fileName)}`,
+        apiBaseUrl,
       )
 
       if (response.status === 401) {
@@ -1443,7 +1475,7 @@ function App() {
     })
 
     try {
-      const response = await fetch(backupsApiPath, {
+      const response = await fetchApi(backupsApiPath, apiBaseUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({}),
@@ -1485,7 +1517,7 @@ function App() {
     })
 
     try {
-      const response = await fetch(backupsApiPath, {
+      const response = await fetchApi(backupsApiPath, apiBaseUrl, {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ fileName }),
@@ -1742,6 +1774,7 @@ function App() {
           initialTab={adminInitialTab}
           chartAggregations={chartAggregations}
           chartRanges={chartRanges}
+          apiBaseUrl={apiBaseUrl}
           entryCount={entries.length}
           adminModalRef={adminModalRef}
           adminCloseButtonRef={adminCloseButtonRef}
@@ -1753,6 +1786,7 @@ function App() {
           downloadBackup={downloadBackup}
           createManualBackup={createManualBackup}
           deleteBackup={deleteBackup}
+          saveApiBaseUrl={saveApiBaseUrl}
           clearAllEntries={clearAllEntries}
           onUnauthorized={handleUnauthorized}
           closeAdmin={closeAdmin}

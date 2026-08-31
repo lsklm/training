@@ -8,10 +8,15 @@ import {
   validateTrainingLogFile,
 } from '../trainingData.js'
 import type { TrainingEntry } from '../trainingData.js'
+import { fetchApi } from '../apiClient.js'
 
 const entriesApiPath = '/api/entries'
 
-export function useEntries(enabled = true, onUnauthorized?: () => void) {
+export function useEntries(
+  enabled = true,
+  onUnauthorized?: () => void,
+  apiBaseUrl = '',
+) {
   const [entries, setEntries] = useState<TrainingEntry[]>([])
   const [loadError, setLoadError] = useState('')
   const [saveStatus, setSaveStatus] = useState<SaveStatus>(null)
@@ -25,7 +30,7 @@ export function useEntries(enabled = true, onUnauthorized?: () => void) {
 
     const loadEntries = async () => {
       try {
-        const response = await fetch(entriesApiPath)
+        const response = await fetchApi(entriesApiPath, apiBaseUrl)
 
         if (response.status === 401) {
           onUnauthorized?.()
@@ -52,7 +57,7 @@ export function useEntries(enabled = true, onUnauthorized?: () => void) {
     }
 
     void loadEntries()
-  }, [enabled, onUnauthorized])
+  }, [apiBaseUrl, enabled, onUnauthorized])
 
   useEffect(
     () => () => {
@@ -82,7 +87,7 @@ export function useEntries(enabled = true, onUnauthorized?: () => void) {
     }
 
     try {
-      const response = await fetch(entriesApiPath, {
+      const response = await fetchApi(entriesApiPath, apiBaseUrl, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',

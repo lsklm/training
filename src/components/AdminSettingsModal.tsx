@@ -21,6 +21,7 @@ import type {
   UserPreferences,
 } from '../appTypes.js'
 import type { TrainingSettingsFile } from '../settingsData.js'
+import { fetchApi, normalizeApiBaseUrl } from '../apiClient.js'
 
 type AdminSettingsModalProps = {
   exerciseTypes: ExerciseType[]
@@ -29,6 +30,7 @@ type AdminSettingsModalProps = {
   initialTab: AdminSettingsTab
   chartAggregations: Array<{ label: string; value: ChartAggregation }>
   chartRanges: ChartRange[]
+  apiBaseUrl: string
   entryCount: number
   adminModalRef: MutableRefObject<HTMLElement | null>
   adminCloseButtonRef: MutableRefObject<HTMLButtonElement | null>
@@ -40,6 +42,7 @@ type AdminSettingsModalProps = {
   downloadBackup: (fileName: string) => Promise<void>
   createManualBackup: () => Promise<TrainingLogBackup[] | null>
   deleteBackup: (fileName: string) => Promise<TrainingLogBackup[] | null>
+  saveApiBaseUrl: (apiBaseUrl: string) => void
   clearAllEntries: () => void
   onUnauthorized: () => void
   closeAdmin: () => void
@@ -119,6 +122,7 @@ export function AdminSettingsModal({
   initialTab,
   chartAggregations,
   chartRanges,
+  apiBaseUrl,
   entryCount,
   adminModalRef,
   adminCloseButtonRef,
@@ -130,6 +134,7 @@ export function AdminSettingsModal({
   downloadBackup,
   createManualBackup,
   deleteBackup,
+  saveApiBaseUrl,
   clearAllEntries,
   onUnauthorized,
   closeAdmin,
@@ -150,6 +155,7 @@ export function AdminSettingsModal({
       ]),
     ),
   })
+  const [draftApiBaseUrl, setDraftApiBaseUrl] = useState(apiBaseUrl)
   const [newExerciseLabel, setNewExerciseLabel] = useState('')
   const [newExerciseKind, setNewExerciseKind] =
     useState<ExerciseKind>('sets')
@@ -192,7 +198,7 @@ export function AdminSettingsModal({
     setBackupError('')
 
     try {
-      const response = await fetch('/api/backups')
+      const response = await fetchApi('/api/backups', apiBaseUrl)
 
       if (response.status === 401) {
         onUnauthorized()
@@ -209,7 +215,7 @@ export function AdminSettingsModal({
     } finally {
       setBackupsLoading(false)
     }
-  }, [onUnauthorized])
+  }, [apiBaseUrl, onUnauthorized])
 
   const downloadSelectedBackup = useCallback(async (fileName: string) => {
     setDownloadFileName(fileName)
@@ -612,6 +618,19 @@ export function AdminSettingsModal({
       return
     }
 
+    let normalizedApiBaseUrl: string
+
+    try {
+      normalizedApiBaseUrl = normalizeApiBaseUrl(draftApiBaseUrl)
+    } catch (apiBaseUrlError) {
+      setError(
+        apiBaseUrlError instanceof Error
+          ? apiBaseUrlError.message
+          : 'API address is invalid.',
+      )
+      return
+    }
+
     saveTrainingSettings(
       {
         ...draftUserPreferences,
@@ -632,6 +651,7 @@ export function AdminSettingsModal({
         },
       },
     )
+    saveApiBaseUrl(normalizedApiBaseUrl)
     closeAdmin()
   }
 
@@ -1168,6 +1188,29 @@ export function AdminSettingsModal({
             >
               <div className="admin-data-groups">
                 <div className="admin-data-column">
+                  <section
+                    className="admin-data-group"
+                    aria-labelledby="api-data-title"
+                  >
+                    <h4 id="api-data-title">Server API</h4>
+                    <p>
+                      Leave blank to use this app's local API.
+                    </p>
+                    <label>
+                      <span>API address</span>
+                      <input
+                        type="text"
+                        inputMode="url"
+                        placeholder="https://training.kuvaja.ee"
+                        value={draftApiBaseUrl}
+                        onChange={(event) => {
+                          setDraftApiBaseUrl(event.target.value)
+                          setError('')
+                        }}
+                      />
+                    </label>
+                  </section>
+
                   <section
                     className="admin-data-group"
                     aria-labelledby="json-data-title"
