@@ -19,6 +19,7 @@
   "include": [
     "server.ts",
     "authApi.ts",
+    "healthApi.ts",
     "settingsFileApi.ts",
     "trainingLogFileApi.ts",
     "trainingLogStorage.ts",

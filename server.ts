@@ -2,6 +2,7 @@ import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { extname, join, normalize, resolve } from 'node:path'
 import { createAuthApi } from './authApi.js'
+import { createHealthApi } from './healthApi.js'
 import {
   createTrainingLogBackupApi,
   createTrainingLogFileApi,
@@ -70,6 +71,7 @@ const authMiddleware = createAuthApi({
 const entriesApi = createTrainingLogFileApi(dataFilePath)
 const backupsApi = createTrainingLogBackupApi(dataFilePath)
 const settingsApi = createSettingsFileApi(settingsFilePath)
+const healthApi = createHealthApi()
 
 const sendText = (
   response: ServerResponse,
@@ -166,6 +168,12 @@ const serveStatic = (
 
 const server = createServer(async (request, response) => {
   const pathname = getPathname(request)
+
+  if (pathname === '/api/health') {
+    await healthApi(request, response)
+    return
+  }
+
   const isAuthorized = await runAuthMiddleware(request, response)
 
   if (!isAuthorized || response.writableEnded) {
