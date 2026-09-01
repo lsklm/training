@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { createAuthApi } from '../authApi.js'
+import { createAuthApi, type AuthAuditEvent } from '../authApi.js'
 
 type MockResponse = {
   statusCode: number
@@ -68,6 +68,42 @@ test('auth middleware lets API requests through when password is not configured'
 
   assert.equal(nextCalled, true)
   assert.equal(response.body, '')
+})
+
+test('auth middleware fails closed when a production password is required but missing', async () => {
+  const auditEvents: AuthAuditEvent[] = []
+  const authApi = createAuthApi({
+    requirePassword: true,
+    auditLogger: (event) => auditEvents.push(event),
+  })
+
+  for (const [method, url] of [
+    ['GET', '/api/auth/session'],
+    ['POST', '/api/auth/login'],
+    ['GET', '/api/entries'],
+    ['GET', '/api/settings'],
+    ['GET', '/api/backups'],
+  ]) {
+    let nextCalled = false
+    const response = createMockResponse()
+
+    await authApi(
+      createMockRequest(method, url, method === 'POST' ? '{}' : ''),
+      response as unknown as ServerResponse,
+      () => {
+        nextCalled = true
+      },
+    )
+
+    assert.equal(nextCalled, false)
+    assert.equal(response.statusCode, 503)
+    assert.deepEqual(JSON.parse(response.body) as unknown, {
+      error: 'Authentication is not configured.',
+    })
+  }
+
+  assert.equal(auditEvents.length, 1)
+  assert.equal(auditEvents[0].outcome, 'configuration_error')
 })
 
 test('auth middleware blocks direct data file requests', async () => {
@@ -182,4 +218,91 @@ test('auth middleware accepts login and allows requests with the session cookie'
 
   assert.equal(loginResponse.statusCode, 200)
   assert.equal(nextCalled, true)
+})
+
+test('auth middleware rate limits failed logins by client and audits attempts', async () => {
+  let currentTime = Date.parse('2026-09-01T10:00:00.000Z')
+  const auditEvents: AuthAuditEvent[] = []
+  const authApi = createAuthApi({
+    password: 'secret',
+    trustProxy: true,
+    loginAttemptLimit: 2,
+    loginAttemptWindowMs: 60_000,
+    loginLockoutMs: 30_000,
+    now: () => currentTime,
+    auditLogger: (event) => auditEvents.push(event),
+  })
+  const login = async (password: string, clientIp = '203.0.113.10') => {
+    const response = createMockResponse()
+
+    await authApi(
+      createMockRequest(
+        'POST',
+        '/api/auth/login',
+        JSON.stringify({ password }),
+        { 'x-forwarded-for': `${clientIp}, 192.0.2.1` },
+      ),
+      response as unknown as ServerResponse,
+      () => undefined,
+    )
+
+    return response
+  }
+
+  assert.equal((await login('first-wrong-password')).statusCode, 401)
+  assert.equal((await login('second-wrong-password')).statusCode, 401)
+
+  const limitedResponse = await login('secret')
+  assert.equal(limitedResponse.statusCode, 429)
+  assert.equal(limitedResponse.headers['Retry-After'], '30')
+  assert.equal((await login('secret', '203.0.113.11')).statusCode, 200)
+
+  currentTime += 30_001
+  assert.equal((await login('secret')).statusCode, 200)
+  assert.deepEqual(
+    auditEvents.map(({ outcome, clientIp }) => ({ outcome, clientIp })),
+    [
+      { outcome: 'failure', clientIp: '203.0.113.10' },
+      { outcome: 'failure', clientIp: '203.0.113.10' },
+      { outcome: 'rate_limited', clientIp: '203.0.113.10' },
+      { outcome: 'success', clientIp: '203.0.113.11' },
+      { outcome: 'success', clientIp: '203.0.113.10' },
+    ],
+  )
+  assert.equal(JSON.stringify(auditEvents).includes('secret'), false)
+  assert.equal(JSON.stringify(auditEvents).includes('wrong-password'), false)
+})
+
+test('auth middleware audits malformed login requests without counting them', async () => {
+  const auditEvents: AuthAuditEvent[] = []
+  const authApi = createAuthApi({
+    password: 'secret',
+    loginAttemptLimit: 1,
+    auditLogger: (event) => auditEvents.push(event),
+  })
+  const invalidResponse = createMockResponse()
+
+  await authApi(
+    createMockRequest('POST', '/api/auth/login', '{'),
+    invalidResponse as unknown as ServerResponse,
+    () => undefined,
+  )
+
+  const validResponse = createMockResponse()
+  await authApi(
+    createMockRequest(
+      'POST',
+      '/api/auth/login',
+      JSON.stringify({ password: 'secret' }),
+    ),
+    validResponse as unknown as ServerResponse,
+    () => undefined,
+  )
+
+  assert.equal(invalidResponse.statusCode, 400)
+  assert.equal(validResponse.statusCode, 200)
+  assert.deepEqual(
+    auditEvents.map((event) => event.outcome),
+    ['invalid_request', 'success'],
+  )
 })

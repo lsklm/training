@@ -84,9 +84,12 @@ Or put it in `.env`:
 ```text
 TRAINING_LOG_PASSWORD=change-this-password
 TRAINING_LOG_SECURE_COOKIE=true
+TRAINING_LOG_TRUST_PROXY=true
 ```
 
-When this variable is not set, authentication is disabled for local development. Set `TRAINING_LOG_SECURE_COOKIE=true` when serving only over HTTPS.
+When this variable is not set, authentication is disabled only for the Vite development server. The production server and Vite preview fail closed with `503` responses until a password is configured. Set `TRAINING_LOG_SECURE_COOKIE=true` when serving only over HTTPS. Set `TRAINING_LOG_TRUST_PROXY=true` only when the app is behind a trusted reverse proxy that replaces `X-Forwarded-For`; this lets login throttling distinguish client addresses.
+
+Login failures are limited to five attempts per client address in a 15-minute window. Further attempts are blocked for 15 minutes. Login successes, failures, invalid requests, lockouts, and missing production configuration are written to standard output as structured JSON audit events; passwords and session tokens are never logged.
 
 ## Deployment
 

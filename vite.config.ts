@@ -24,7 +24,9 @@ export default defineConfig(({ mode }) => {
   ]
   const authConfig = {
     password: env.TRAINING_LOG_PASSWORD,
+    requirePassword: mode !== 'development',
     secureCookie: env.TRAINING_LOG_SECURE_COOKIE === 'true',
+    trustProxy: env.TRAINING_LOG_TRUST_PROXY === 'true',
   }
 
   return {
