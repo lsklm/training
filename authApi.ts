@@ -8,11 +8,14 @@ import {
 
 const authCookieName = 'training_log_session'
 const csrfHeaderName = 'x-training-log-csrf-token'
-const sessions = new Map<string, { csrfToken: string }>()
 
 const defaultLoginAttemptLimit = 5
 const defaultLoginAttemptWindowMs = 15 * 60 * 1000
 const defaultLoginLockoutMs = 15 * 60 * 1000
+const defaultSessionTtlMs = 30 * 24 * 60 * 60 * 1000
+const defaultMaxSessions = 100
+const defaultMaxLoginAttemptClients = 1_000
+const loginAttemptCleanupInterval = 100
 
 type AuthAuditOutcome =
   | 'configuration_error'
@@ -42,8 +45,16 @@ type AuthConfig = {
   loginAttemptLimit?: number
   loginAttemptWindowMs?: number
   loginLockoutMs?: number
+  sessionTtlMs?: number
+  maxSessions?: number
+  maxLoginAttemptClients?: number
   now?: () => number
   auditLogger?: (event: AuthAuditEvent) => void
+}
+
+type SessionState = {
+  csrfToken: string
+  expiresAt: number
 }
 
 type LoginAttemptState = {
@@ -138,21 +149,9 @@ const isSecretMatch = (value: string, expectedValue: string) => {
 const getSessionToken = (request: IncomingMessage) =>
   parseCookies(request)[authCookieName] ?? ''
 
-const isAuthenticated = (request: IncomingMessage, config: AuthConfig) =>
-  !isAuthMisconfigured(config) &&
-  (!isAuthEnabled(config) || sessions.has(getSessionToken(request)))
-
 const getCsrfToken = (request: IncomingMessage) => {
   const header = request.headers[csrfHeaderName]
   return Array.isArray(header) ? header[0] ?? '' : header ?? ''
-}
-
-const hasValidCsrfToken = (request: IncomingMessage) => {
-  const session = sessions.get(getSessionToken(request))
-
-  return Boolean(
-    session && isSecretMatch(getCsrfToken(request), session.csrfToken),
-  )
 }
 
 const requiresCsrfProtection = (request: IncomingMessage) =>
@@ -239,12 +238,18 @@ const shouldUseCrossSiteCookie = (
   )
 }
 
+const getSessionMaxAgeSeconds = (config: AuthConfig) =>
+  Math.max(
+    1,
+    Math.floor((config.sessionTtlMs ?? defaultSessionTtlMs) / 1000),
+  )
+
 const getCookieFlags = (config: AuthConfig, request: IncomingMessage) =>
   [
     'HttpOnly',
     'Path=/',
     shouldUseCrossSiteCookie(request, config) ? 'SameSite=None' : 'SameSite=Strict',
-    'Max-Age=2592000',
+    `Max-Age=${getSessionMaxAgeSeconds(config)}`,
     shouldUseCrossSiteCookie(request, config) ||
     isHttpsRequired(config) ||
     config.secureCookie ||
@@ -276,13 +281,97 @@ const getClearAuthCookie = (request: IncomingMessage, config: AuthConfig) =>
 
 export const createAuthApi =
   (config: AuthConfig = {}) => {
+    const sessions = new Map<string, SessionState>()
     const loginAttempts = new Map<string, LoginAttemptState>()
     const now = config.now ?? Date.now
     const attemptLimit = config.loginAttemptLimit ?? defaultLoginAttemptLimit
     const attemptWindowMs =
       config.loginAttemptWindowMs ?? defaultLoginAttemptWindowMs
     const lockoutMs = config.loginLockoutMs ?? defaultLoginLockoutMs
+    const sessionTtlMs = getSessionMaxAgeSeconds(config) * 1000
+    const maxSessions = Math.max(1, config.maxSessions ?? defaultMaxSessions)
+    const maxLoginAttemptClients = Math.max(
+      1,
+      config.maxLoginAttemptClients ?? defaultMaxLoginAttemptClients,
+    )
     const auditLogger = config.auditLogger ?? defaultAuditLogger
+    let loginRequestCount = 0
+
+    const pruneExpiredSessions = (timestamp: number) => {
+      for (const [token, session] of sessions) {
+        if (session.expiresAt <= timestamp) {
+          sessions.delete(token)
+        }
+      }
+    }
+
+    const getActiveSession = (
+      request: IncomingMessage,
+      timestamp: number,
+    ) => {
+      const token = getSessionToken(request)
+      const session = sessions.get(token)
+
+      if (session && session.expiresAt <= timestamp) {
+        sessions.delete(token)
+        return undefined
+      }
+
+      return session
+    }
+
+    const isAuthenticated = (
+      request: IncomingMessage,
+      timestamp: number,
+    ) =>
+      !isAuthMisconfigured(config) &&
+      (!isAuthEnabled(config) || Boolean(getActiveSession(request, timestamp)))
+
+    const hasValidCsrfToken = (
+      request: IncomingMessage,
+      timestamp: number,
+    ) => {
+      const session = getActiveSession(request, timestamp)
+
+      return Boolean(
+        session && isSecretMatch(getCsrfToken(request), session.csrfToken),
+      )
+    }
+
+    const addSession = (token: string, csrfToken: string, timestamp: number) => {
+      pruneExpiredSessions(timestamp)
+
+      while (sessions.size >= maxSessions) {
+        const oldestToken = sessions.keys().next().value
+
+        if (typeof oldestToken !== 'string') {
+          break
+        }
+
+        sessions.delete(oldestToken)
+      }
+
+      sessions.set(token, {
+        csrfToken,
+        expiresAt: timestamp + sessionTtlMs,
+      })
+    }
+
+    const pruneExpiredLoginAttempts = (timestamp: number) => {
+      for (const [clientIp, state] of loginAttempts) {
+        state.failedAt = state.failedAt.filter(
+          (failedAt) => failedAt > timestamp - attemptWindowMs,
+        )
+
+        if (state.lockedUntil <= timestamp) {
+          state.lockedUntil = 0
+        }
+
+        if (state.failedAt.length === 0 && state.lockedUntil === 0) {
+          loginAttempts.delete(clientIp)
+        }
+      }
+    }
 
     const auditLogin = (
       request: IncomingMessage,
@@ -325,10 +414,27 @@ export const createAuthApi =
     }
 
     const recordFailedLogin = (clientIp: string, timestamp: number) => {
-      const state = loginAttempts.get(clientIp) ?? {
-        failedAt: [],
-        lockedUntil: 0,
+      let state = loginAttempts.get(clientIp)
+
+      if (!state) {
+        pruneExpiredLoginAttempts(timestamp)
+
+        while (loginAttempts.size >= maxLoginAttemptClients) {
+          const oldestClientIp = loginAttempts.keys().next().value
+
+          if (typeof oldestClientIp !== 'string') {
+            break
+          }
+
+          loginAttempts.delete(oldestClientIp)
+        }
+
+        state = {
+          failedAt: [],
+          lockedUntil: 0,
+        }
       }
+
       state.failedAt = state.failedAt.filter(
         (failedAt) => failedAt > timestamp - attemptWindowMs,
       )
@@ -401,10 +507,11 @@ export const createAuthApi =
           return
         }
 
-        const session = sessions.get(getSessionToken(request))
+        const timestamp = now()
+        const session = getActiveSession(request, timestamp)
         sendJson(response, 200, {
           enabled: isAuthEnabled(config),
-          authenticated: isAuthenticated(request, config),
+          authenticated: isAuthenticated(request, timestamp),
           ...(session ? { csrfToken: session.csrfToken } : {}),
         })
         return
@@ -425,6 +532,12 @@ export const createAuthApi =
         }
 
         const timestamp = now()
+        loginRequestCount += 1
+
+        if (loginRequestCount % loginAttemptCleanupInterval === 0) {
+          pruneExpiredLoginAttempts(timestamp)
+        }
+
         const clientIp = getClientIp(request, config)
         const activeLockout = getActiveLockout(clientIp, timestamp)
 
@@ -474,7 +587,7 @@ export const createAuthApi =
         loginAttempts.delete(clientIp)
         const token = randomBytes(32).toString('base64url')
         const csrfToken = randomBytes(32).toString('base64url')
-        sessions.set(token, { csrfToken })
+        addSession(token, csrfToken, timestamp)
         response.setHeader(
           'Set-Cookie',
           `${authCookieName}=${encodeURIComponent(token)}; ${getCookieFlags(config, request)}`,
@@ -486,8 +599,13 @@ export const createAuthApi =
 
       if (requestUrl === '/api/auth/logout' && request.method === 'POST') {
         const token = getSessionToken(request)
+        const timestamp = now()
 
-        if (token && sessions.has(token) && !hasValidCsrfToken(request)) {
+        if (
+          token &&
+          getActiveSession(request, timestamp) &&
+          !hasValidCsrfToken(request, timestamp)
+        ) {
           sendJson(response, 403, { error: 'Invalid CSRF token.' })
           return
         }
@@ -503,7 +621,7 @@ export const createAuthApi =
 
       if (
         requestUrl.startsWith('/api/') &&
-        !isAuthenticated(request, config)
+        !isAuthenticated(request, now())
       ) {
         if (isAuthMisconfigured(config)) {
           sendJson(response, 503, {
@@ -520,7 +638,7 @@ export const createAuthApi =
         requestUrl.startsWith('/api/') &&
         isAuthEnabled(config) &&
         requiresCsrfProtection(request) &&
-        !hasValidCsrfToken(request)
+        !hasValidCsrfToken(request, now())
       ) {
         sendJson(response, 403, { error: 'Invalid CSRF token.' })
         return

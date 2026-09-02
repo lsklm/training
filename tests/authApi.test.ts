@@ -479,6 +479,102 @@ test('auth session returns the CSRF token for an authenticated session', async (
   })
 })
 
+test('auth middleware expires sessions server-side with the cookie', async () => {
+  let currentTime = Date.parse('2026-09-01T10:00:00.000Z')
+  const authApi = createAuthApi({
+    password: 'secret',
+    sessionTtlMs: 1_000,
+    now: () => currentTime,
+    auditLogger: () => undefined,
+  })
+  const loginResponse = createMockResponse()
+
+  await authApi(
+    createMockRequest(
+      'POST',
+      '/api/auth/login',
+      JSON.stringify({ password: 'secret' }),
+    ),
+    loginResponse as unknown as ServerResponse,
+    () => undefined,
+  )
+
+  const sessionCookie = String(loginResponse.headers['Set-Cookie']).split(';')[0]
+  assert.match(String(loginResponse.headers['Set-Cookie']), /Max-Age=1/)
+
+  currentTime += 999
+  let nextCalled = false
+  await authApi(
+    createMockRequest('GET', '/api/entries', '', { cookie: sessionCookie }),
+    createMockResponse() as unknown as ServerResponse,
+    () => {
+      nextCalled = true
+    },
+  )
+  assert.equal(nextCalled, true)
+
+  currentTime += 1
+  const sessionResponse = createMockResponse()
+  await authApi(
+    createMockRequest('GET', '/api/auth/session', '', {
+      cookie: sessionCookie,
+    }),
+    sessionResponse as unknown as ServerResponse,
+    () => undefined,
+  )
+
+  assert.deepEqual(JSON.parse(sessionResponse.body) as unknown, {
+    enabled: true,
+    authenticated: false,
+  })
+
+  const protectedResponse = createMockResponse()
+  await authApi(
+    createMockRequest('GET', '/api/entries', '', { cookie: sessionCookie }),
+    protectedResponse as unknown as ServerResponse,
+    () => undefined,
+  )
+  assert.equal(protectedResponse.statusCode, 401)
+})
+
+test('auth middleware evicts the oldest session when the store is full', async () => {
+  const authApi = createAuthApi({
+    password: 'secret',
+    maxSessions: 2,
+    auditLogger: () => undefined,
+  })
+  const sessionCookies: string[] = []
+
+  for (let index = 0; index < 3; index += 1) {
+    const response = createMockResponse()
+    await authApi(
+      createMockRequest(
+        'POST',
+        '/api/auth/login',
+        JSON.stringify({ password: 'secret' }),
+      ),
+      response as unknown as ServerResponse,
+      () => undefined,
+    )
+    sessionCookies.push(String(response.headers['Set-Cookie']).split(';')[0])
+  }
+
+  for (const [index, cookie] of sessionCookies.entries()) {
+    let nextCalled = false
+    const response = createMockResponse()
+    await authApi(
+      createMockRequest('GET', '/api/entries', '', { cookie }),
+      response as unknown as ServerResponse,
+      () => {
+        nextCalled = true
+      },
+    )
+
+    assert.equal(nextCalled, index > 0)
+    assert.equal(response.statusCode, index === 0 ? 401 : 200)
+  }
+})
+
 test('auth middleware rate limits failed logins by client and audits attempts', async () => {
   let currentTime = Date.parse('2026-09-01T10:00:00.000Z')
   const auditEvents: AuthAuditEvent[] = []
@@ -530,6 +626,36 @@ test('auth middleware rate limits failed logins by client and audits attempts', 
   )
   assert.equal(JSON.stringify(auditEvents).includes('secret'), false)
   assert.equal(JSON.stringify(auditEvents).includes('wrong-password'), false)
+})
+
+test('auth middleware bounds stored login-attempt clients', async () => {
+  const authApi = createAuthApi({
+    password: 'secret',
+    trustProxy: true,
+    loginAttemptLimit: 2,
+    maxLoginAttemptClients: 2,
+    auditLogger: () => undefined,
+  })
+  const login = async (password: string, clientIp: string) => {
+    const response = createMockResponse()
+    await authApi(
+      createMockRequest(
+        'POST',
+        '/api/auth/login',
+        JSON.stringify({ password }),
+        { 'x-forwarded-for': clientIp },
+      ),
+      response as unknown as ServerResponse,
+      () => undefined,
+    )
+    return response
+  }
+
+  assert.equal((await login('wrong', '203.0.113.1')).statusCode, 401)
+  assert.equal((await login('wrong', '203.0.113.2')).statusCode, 401)
+  assert.equal((await login('wrong', '203.0.113.3')).statusCode, 401)
+  assert.equal((await login('wrong-again', '203.0.113.1')).statusCode, 401)
+  assert.equal((await login('secret', '203.0.113.1')).statusCode, 200)
 })
 
 test('auth middleware audits malformed login requests without counting them', async () => {

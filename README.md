@@ -91,6 +91,8 @@ When this variable is not set, authentication is disabled only for the Vite deve
 
 Login failures are limited to five attempts per client address in a 15-minute window. Further attempts are blocked for 15 minutes. Login successes, failures, invalid requests, lockouts, and missing production configuration are written to standard output as structured JSON audit events; passwords and session tokens are never logged.
 
+Sessions use a fixed 30-day lifetime in both the browser cookie and the server-side store. Logout revokes the current session immediately. The process keeps at most 100 active sessions and 1,000 client login-attempt records; expired records are removed and the oldest records are evicted at capacity.
+
 Production CORS access is disabled unless the browser origin is listed explicitly:
 
 ```text
