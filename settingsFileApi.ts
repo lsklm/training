@@ -1,5 +1,4 @@
-import { mkdir, readFile, stat } from 'node:fs/promises'
-import { dirname } from 'node:path'
+import { readFile, stat } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { maxSettingsFileBytes } from './src/dataLimits.js'
 import {
@@ -79,7 +78,6 @@ export const createSettingsFileApi =
             return
           }
 
-          await mkdir(dirname(settingsFilePath), { recursive: true })
           await writeFileAtomic(
             settingsFilePath,
             serializedSettingsFile,

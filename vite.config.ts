@@ -8,6 +8,10 @@ import {
   createTrainingLogFileApi,
 } from './trainingLogFileApi.js'
 import { createSettingsFileApi } from './settingsFileApi.js'
+import {
+  getBackupRetentionPolicy,
+  initializeTrainingLogStorage,
+} from './trainingLogStorage.js'
 
 const dataFilePath = resolve(import.meta.dirname, 'data/training-log.json')
 const settingsFilePath = resolve(import.meta.dirname, 'data/settings.json')
@@ -36,24 +40,48 @@ export default defineConfig(({ mode }) => {
     secureCookie: env.TRAINING_LOG_SECURE_COOKIE === 'true',
     trustProxy: env.TRAINING_LOG_TRUST_PROXY === 'true',
   }
+  const storageOptions = {
+    backupRetention: getBackupRetentionPolicy(env),
+  }
+
+  const initializeStorage = () =>
+    initializeTrainingLogStorage(
+      dataFilePath,
+      settingsFilePath,
+      storageOptions,
+    )
 
   return {
     plugins: [
       react(),
       {
         name: 'training-log-file-api',
-        configureServer(server) {
+        async configureServer(server) {
+          await initializeStorage()
           server.middlewares.use('/api/health', createHealthApi())
           server.middlewares.use(createAuthApi(authConfig))
-          server.middlewares.use('/api/entries', createTrainingLogFileApi(dataFilePath))
-          server.middlewares.use('/api/backups', createTrainingLogBackupApi(dataFilePath))
+          server.middlewares.use(
+            '/api/entries',
+            createTrainingLogFileApi(dataFilePath, storageOptions),
+          )
+          server.middlewares.use(
+            '/api/backups',
+            createTrainingLogBackupApi(dataFilePath, storageOptions),
+          )
           server.middlewares.use('/api/settings', createSettingsFileApi(settingsFilePath))
         },
-        configurePreviewServer(server) {
+        async configurePreviewServer(server) {
+          await initializeStorage()
           server.middlewares.use('/api/health', createHealthApi())
           server.middlewares.use(createAuthApi(authConfig))
-          server.middlewares.use('/api/entries', createTrainingLogFileApi(dataFilePath))
-          server.middlewares.use('/api/backups', createTrainingLogBackupApi(dataFilePath))
+          server.middlewares.use(
+            '/api/entries',
+            createTrainingLogFileApi(dataFilePath, storageOptions),
+          )
+          server.middlewares.use(
+            '/api/backups',
+            createTrainingLogBackupApi(dataFilePath, storageOptions),
+          )
           server.middlewares.use('/api/settings', createSettingsFileApi(settingsFilePath))
         },
       },

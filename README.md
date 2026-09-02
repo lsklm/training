@@ -93,6 +93,8 @@ Login failures are limited to five attempts per client address in a 15-minute wi
 
 Sessions use a fixed 30-day lifetime in both the browser cookie and the server-side store. Logout revokes the current session immediately. The process keeps at most 100 active sessions and 1,000 client login-attempt records; expired records are removed and the oldest records are evicted at capacity.
 
+Training data, settings, temporary files, and backups are restricted to the server account (`0700` directories and `0600` files). Existing storage permissions are corrected whenever the server starts. Timestamped backups are retained for 90 days with a maximum of 50 files by default; override these positive-integer limits with `TRAINING_LOG_BACKUP_MAX_AGE_DAYS` and `TRAINING_LOG_BACKUP_MAX_COUNT`.
+
 Production CORS access is disabled unless the browser origin is listed explicitly:
 
 ```text

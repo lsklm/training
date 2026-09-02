@@ -1,5 +1,4 @@
-import { mkdir, readFile, stat } from 'node:fs/promises'
-import { dirname } from 'node:path'
+import { readFile, stat } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import {
   maxBackupCommandBodyBytes,
@@ -17,6 +16,7 @@ import {
   writeBackup,
   writeFileAtomic,
   type BackupReason,
+  type TrainingLogStorageOptions,
 } from './trainingLogStorage.js'
 import {
   PayloadTooLargeError,
@@ -99,7 +99,7 @@ const readLimitedFile = async (filePath: string, maxBytes: number) => {
 }
 
 export const createTrainingLogFileApi =
-  (dataFilePath: string) =>
+  (dataFilePath: string, options: TrainingLogStorageOptions = {}) =>
   async (request: IncomingMessage, response: ServerResponse) => {
     try {
       if (request.method === 'GET') {
@@ -161,12 +161,12 @@ export const createTrainingLogFileApi =
         const serializedTrainingLogFile = serializeTrainingLogFile(trainingLogFile)
         const backupReason = getBackupReason(request)
 
-        await mkdir(dirname(dataFilePath), { recursive: true })
         if (backupReason) {
           await writeBackup(
             dataFilePath,
             backupReason,
             maxTrainingLogFileBytes,
+            options.backupRetention,
           )
         }
         await writeFileAtomic(
@@ -189,7 +189,7 @@ export const createTrainingLogFileApi =
   }
 
 export const createTrainingLogBackupApi =
-  (dataFilePath: string) =>
+  (dataFilePath: string, options: TrainingLogStorageOptions = {}) =>
   async (request: IncomingMessage, response: ServerResponse) => {
     try {
       if (request.method === 'GET') {
@@ -248,6 +248,7 @@ export const createTrainingLogBackupApi =
             dataFilePath,
             'manual',
             maxTrainingLogFileBytes,
+            options.backupRetention,
           )
 
           if (backupFilePath === null) {
@@ -302,11 +303,11 @@ export const createTrainingLogBackupApi =
         }
         const serializedTrainingLogFile = serializeTrainingLogFile(trainingLogFile)
 
-        await mkdir(dirname(dataFilePath), { recursive: true })
         await writeBackup(
           dataFilePath,
           'restore',
           maxTrainingLogFileBytes,
+          options.backupRetention,
         )
         await writeFileAtomic(
           dataFilePath,

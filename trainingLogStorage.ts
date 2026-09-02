@@ -1,6 +1,8 @@
 import {
+  chmod,
   mkdir,
   copyFile,
+  lstat,
   readFile,
   readdir,
   rename,
@@ -20,6 +22,46 @@ export type TrainingLogBackup = {
   size: number
 }
 
+export type BackupRetentionPolicy = {
+  maxCount: number
+  maxAgeMs: number
+  now?: () => number
+}
+
+export type TrainingLogStorageOptions = {
+  backupRetention?: BackupRetentionPolicy
+}
+
+const privateDirectoryMode = 0o700
+const privateFileMode = 0o600
+const defaultBackupMaxCount = 50
+const defaultBackupMaxAgeDays = 90
+const millisecondsPerDay = 24 * 60 * 60 * 1000
+
+export const defaultBackupRetentionPolicy: BackupRetentionPolicy = {
+  maxCount: defaultBackupMaxCount,
+  maxAgeMs: defaultBackupMaxAgeDays * millisecondsPerDay,
+}
+
+const parseRetentionLimit = (value: string | undefined, fallback: number) => {
+  const parsed = Number.parseInt(value ?? '', 10)
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : fallback
+}
+
+export const getBackupRetentionPolicy = (
+  environment: Record<string, string | undefined> = process.env,
+): BackupRetentionPolicy => ({
+  maxCount: parseRetentionLimit(
+    environment.TRAINING_LOG_BACKUP_MAX_COUNT,
+    defaultBackupMaxCount,
+  ),
+  maxAgeMs:
+    parseRetentionLimit(
+      environment.TRAINING_LOG_BACKUP_MAX_AGE_DAYS,
+      defaultBackupMaxAgeDays,
+    ) * millisecondsPerDay,
+})
+
 const getBackupTimestamp = () =>
   new Date().toISOString().replace(/\D/g, '').slice(0, 17)
 
@@ -28,6 +70,19 @@ const backupFilePattern =
 
 const getBackupDirectory = (dataFilePath: string) =>
   join(dirname(dataFilePath), 'backups')
+
+export const ensurePrivateDirectory = async (directoryPath: string) => {
+  await mkdir(directoryPath, { recursive: true, mode: privateDirectoryMode })
+  await chmod(directoryPath, privateDirectoryMode)
+}
+
+const ensurePrivateFile = async (filePath: string) => {
+  const fileStat = await lstat(filePath).catch(() => null)
+
+  if (fileStat?.isFile()) {
+    await chmod(filePath, privateFileMode)
+  }
+}
 
 const getBackupCreatedAt = (fileName: string) => {
   const match = backupFilePattern.exec(fileName)
@@ -42,10 +97,57 @@ const getBackupCreatedAt = (fileName: string) => {
 export const isTrainingLogBackupFileName = (fileName: string) =>
   backupFilePattern.test(fileName)
 
+export const pruneBackups = async (
+  dataFilePath: string,
+  policy: BackupRetentionPolicy = defaultBackupRetentionPolicy,
+) => {
+  const backups = await listBackups(dataFilePath)
+  const cutoff = (policy.now ?? Date.now)() - Math.max(1, policy.maxAgeMs)
+  const maxCount = Math.max(1, Math.floor(policy.maxCount))
+  const expiredBackups = backups.filter(
+    (backup, index) =>
+      index >= maxCount || Date.parse(backup.createdAt) < cutoff,
+  )
+
+  await Promise.all(
+    expiredBackups.map((backup) => deleteBackup(dataFilePath, backup.fileName)),
+  )
+
+  return expiredBackups.length
+}
+
+export const initializeTrainingLogStorage = async (
+  dataFilePath: string,
+  settingsFilePath: string,
+  options: TrainingLogStorageOptions = {},
+) => {
+  const dataDirectory = dirname(dataFilePath)
+  const backupDirectory = getBackupDirectory(dataFilePath)
+
+  await ensurePrivateDirectory(dataDirectory)
+  await ensurePrivateDirectory(backupDirectory)
+  await Promise.all([
+    ensurePrivateFile(dataFilePath),
+    ensurePrivateFile(settingsFilePath),
+  ])
+
+  const backupEntries = await readdir(backupDirectory, { withFileTypes: true })
+  await Promise.all(
+    backupEntries
+      .filter((entry) => entry.isFile())
+      .map((entry) => ensurePrivateFile(join(backupDirectory, entry.name))),
+  )
+  await pruneBackups(
+    dataFilePath,
+    options.backupRetention ?? defaultBackupRetentionPolicy,
+  )
+}
+
 export const writeBackup = async (
   dataFilePath: string,
   reason: BackupReason,
   maxBytes = Number.POSITIVE_INFINITY,
+  retentionPolicy: BackupRetentionPolicy = defaultBackupRetentionPolicy,
 ) => {
   const currentFileStat = await stat(dataFilePath).catch(() => null)
 
@@ -57,14 +159,18 @@ export const writeBackup = async (
     throw new PayloadTooLargeError()
   }
 
+  await ensurePrivateFile(dataFilePath)
+
   const backupDirectory = getBackupDirectory(dataFilePath)
   const backupFilePath = join(
     backupDirectory,
     `training-log-${getBackupTimestamp()}-${reason}.json`,
   )
 
-  await mkdir(backupDirectory, { recursive: true })
+  await ensurePrivateDirectory(backupDirectory)
   await copyFile(dataFilePath, backupFilePath)
+  await chmod(backupFilePath, privateFileMode)
+  await pruneBackups(dataFilePath, retentionPolicy)
 
   return backupFilePath
 }
@@ -132,10 +238,16 @@ export const writeFileAtomic = async (filePath: string, data: string) => {
     `.${basename(filePath)}.${process.pid}.${Date.now()}.tmp`,
   )
 
-  await writeFile(tempFilePath, data)
+  await ensurePrivateDirectory(directory)
 
   try {
+    await writeFile(tempFilePath, data, {
+      encoding: 'utf8',
+      flag: 'wx',
+      mode: privateFileMode,
+    })
     await rename(tempFilePath, filePath)
+    await chmod(filePath, privateFileMode)
   } catch (error) {
     await rm(tempFilePath, { force: true })
     throw error

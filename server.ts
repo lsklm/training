@@ -8,6 +8,10 @@ import {
   createTrainingLogFileApi,
 } from './trainingLogFileApi.js'
 import { createSettingsFileApi } from './settingsFileApi.js'
+import {
+  getBackupRetentionPolicy,
+  initializeTrainingLogStorage,
+} from './trainingLogStorage.js'
 
 const appDir = process.env.TRAINING_LOG_APP_DIR ?? process.cwd()
 const distDir = resolve(appDir, 'dist')
@@ -58,6 +62,16 @@ const loadEnvFile = () => {
 
 loadEnvFile()
 
+const storageOptions = {
+  backupRetention: getBackupRetentionPolicy(),
+}
+
+await initializeTrainingLogStorage(
+  dataFilePath,
+  settingsFilePath,
+  storageOptions,
+)
+
 const port = Number.parseInt(
   process.env.PORT ?? process.env.TRAINING_LOG_PORT ?? '3000',
   10,
@@ -73,8 +87,8 @@ const authMiddleware = createAuthApi({
   allowCrossSiteCookies:
     process.env.TRAINING_LOG_ALLOW_CROSS_SITE_COOKIES === 'true',
 })
-const entriesApi = createTrainingLogFileApi(dataFilePath)
-const backupsApi = createTrainingLogBackupApi(dataFilePath)
+const entriesApi = createTrainingLogFileApi(dataFilePath, storageOptions)
+const backupsApi = createTrainingLogBackupApi(dataFilePath, storageOptions)
 const settingsApi = createSettingsFileApi(settingsFilePath)
 const healthApi = createHealthApi()
 
