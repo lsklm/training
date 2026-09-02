@@ -1,6 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildApiUrl, normalizeApiBaseUrl } from '../src/apiClient.js'
+import {
+  buildApiUrl,
+  fetchApi,
+  normalizeApiBaseUrl,
+  setCsrfToken,
+} from '../src/apiClient.js'
 
 test('normalizes configured API base URLs', () => {
   assert.equal(normalizeApiBaseUrl(''), '')
@@ -19,4 +24,27 @@ test('rejects non-http API base URLs', () => {
     () => normalizeApiBaseUrl('ftp://training.kuvaja.ee'),
     /http:\/\/ or https:\/\//,
   )
+})
+
+test('API client sends CSRF tokens only on state-changing requests', async () => {
+  const requests: RequestInit[] = []
+  globalThis.fetch = async (_input, init) => {
+    requests.push(init ?? {})
+    return new Response(null, { status: 204 })
+  }
+  setCsrfToken('', 'csrf-token')
+
+  await fetchApi('/api/entries', '')
+  await fetchApi('/api/entries', '', { method: 'PUT' })
+
+  assert.equal(
+    new Headers(requests[0].headers).get('X-Training-Log-CSRF-Token'),
+    null,
+  )
+  assert.equal(
+    new Headers(requests[1].headers).get('X-Training-Log-CSRF-Token'),
+    'csrf-token',
+  )
+
+  setCsrfToken('', '')
 })

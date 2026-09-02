@@ -69,6 +69,8 @@ const authMiddleware = createAuthApi({
   requirePassword: true,
   secureCookie: process.env.TRAINING_LOG_SECURE_COOKIE === 'true',
   trustProxy: process.env.TRAINING_LOG_TRUST_PROXY === 'true',
+  allowCrossSiteCookies:
+    process.env.TRAINING_LOG_ALLOW_CROSS_SITE_COOKIES === 'true',
 })
 const entriesApi = createTrainingLogFileApi(dataFilePath)
 const backupsApi = createTrainingLogBackupApi(dataFilePath)

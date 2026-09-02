@@ -1,4 +1,17 @@
 export const apiBaseUrlStorageKey = 'training-log:api-base-url'
+const csrfTokens = new Map<string, string>()
+
+const getApiKey = (apiBaseUrl: string) => apiBaseUrl || 'same-origin'
+
+export const setCsrfToken = (apiBaseUrl: string, csrfToken: string) => {
+  const apiKey = getApiKey(apiBaseUrl)
+
+  if (csrfToken) {
+    csrfTokens.set(apiKey, csrfToken)
+  } else {
+    csrfTokens.delete(apiKey)
+  }
+}
 
 export const normalizeApiBaseUrl = (value: string) => {
   const trimmedValue = value.trim()
@@ -37,8 +50,21 @@ export const fetchApi = (
   path: string,
   apiBaseUrl: string,
   init?: RequestInit,
-) =>
-  fetch(buildApiUrl(path, apiBaseUrl), {
+) => {
+  const headers = new Headers(init?.headers)
+  const method = init?.method?.toUpperCase() ?? 'GET'
+  const csrfToken = csrfTokens.get(getApiKey(apiBaseUrl))
+
+  if (
+    csrfToken &&
+    (method === 'POST' || method === 'PUT' || method === 'DELETE')
+  ) {
+    headers.set('X-Training-Log-CSRF-Token', csrfToken)
+  }
+
+  return fetch(buildApiUrl(path, apiBaseUrl), {
     credentials: 'include',
     ...init,
+    headers,
   })
+}

@@ -69,6 +69,7 @@ import {
   fetchApi,
   getStoredApiBaseUrl,
   normalizeApiBaseUrl,
+  setCsrfToken,
 } from './apiClient.js'
 import { AppHeader } from './components/AppHeader.js'
 import {
@@ -634,9 +635,10 @@ function App() {
   const [apiBaseUrl, setApiBaseUrl] = useState(getStoredApiBaseUrl)
   const authenticated = authStatus === 'authenticated'
   const handleUnauthorized = useCallback(() => {
+    setCsrfToken(apiBaseUrl, '')
     setAuthStatus('unauthenticated')
     setAuthError('Session expired. Sign in again.')
-  }, [])
+  }, [apiBaseUrl])
   const {
     entries,
     entriesReady,
@@ -931,8 +933,10 @@ function App() {
         const session = (await response.json()) as {
           enabled?: boolean
           authenticated?: boolean
+          csrfToken?: string
         }
 
+        setCsrfToken(apiBaseUrl, session.csrfToken ?? '')
         setAuthEnabled(session.enabled === true)
         setAuthStatus(
           session.authenticated === true ? 'authenticated' : 'unauthenticated',
@@ -969,6 +973,8 @@ function App() {
         return
       }
 
+      const session = (await response.json()) as { csrfToken?: string }
+      setCsrfToken(nextApiBaseUrl, session.csrfToken ?? '')
       setAuthStatus('authenticated')
     } catch {
       setAuthError('Could not reach the configured API address.')
@@ -980,6 +986,7 @@ function App() {
     await fetchApi(authLogoutApiPath, apiBaseUrl, { method: 'POST' }).catch(
       () => undefined,
     )
+    setCsrfToken(apiBaseUrl, '')
     setAuthStatus('unauthenticated')
     setAuthError('')
   }

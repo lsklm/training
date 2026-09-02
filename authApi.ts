@@ -2,7 +2,8 @@ import { timingSafeEqual, randomBytes } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 
 const authCookieName = 'training_log_session'
-const sessions = new Set<string>()
+const csrfHeaderName = 'x-training-log-csrf-token'
+const sessions = new Map<string, { csrfToken: string }>()
 
 const defaultLoginAttemptLimit = 5
 const defaultLoginAttemptWindowMs = 15 * 60 * 1000
@@ -27,6 +28,8 @@ type AuthConfig = {
   password?: string
   secureCookie?: boolean
   allowedOrigins?: string[]
+  allowLocalOrigins?: boolean
+  allowCrossSiteCookies?: boolean
   requirePassword?: boolean
   trustProxy?: boolean
   loginAttemptLimit?: number
@@ -107,12 +110,40 @@ const isPasswordMatch = (password: string, config: AuthConfig) => {
   )
 }
 
+const isSecretMatch = (value: string, expectedValue: string) => {
+  const valueBuffer = Buffer.from(value)
+  const expectedValueBuffer = Buffer.from(expectedValue)
+
+  return (
+    valueBuffer.length === expectedValueBuffer.length &&
+    timingSafeEqual(valueBuffer, expectedValueBuffer)
+  )
+}
+
 const getSessionToken = (request: IncomingMessage) =>
   parseCookies(request)[authCookieName] ?? ''
 
 const isAuthenticated = (request: IncomingMessage, config: AuthConfig) =>
   !isAuthMisconfigured(config) &&
   (!isAuthEnabled(config) || sessions.has(getSessionToken(request)))
+
+const getCsrfToken = (request: IncomingMessage) => {
+  const header = request.headers[csrfHeaderName]
+  return Array.isArray(header) ? header[0] ?? '' : header ?? ''
+}
+
+const hasValidCsrfToken = (request: IncomingMessage) => {
+  const session = sessions.get(getSessionToken(request))
+
+  return Boolean(
+    session && isSecretMatch(getCsrfToken(request), session.csrfToken),
+  )
+}
+
+const requiresCsrfProtection = (request: IncomingMessage) =>
+  request.method === 'POST' ||
+  request.method === 'PUT' ||
+  request.method === 'DELETE'
 
 const getClientIp = (request: IncomingMessage, config: AuthConfig) => {
   if (config.trustProxy) {
@@ -146,7 +177,8 @@ const getAllowedOrigins = (config: AuthConfig) => [
 ]
 
 const isCorsOriginAllowed = (origin: string, config: AuthConfig) =>
-  defaultAllowedOriginPattern.test(origin) ||
+  ((config.allowLocalOrigins ?? !isPasswordRequired(config)) &&
+    defaultAllowedOriginPattern.test(origin)) ||
   getAllowedOrigins(config).includes(origin)
 
 const applyCorsHeaders = (
@@ -156,7 +188,13 @@ const applyCorsHeaders = (
 ) => {
   const origin = request.headers.origin
 
-  if (typeof origin !== 'string' || !isCorsOriginAllowed(origin, config)) {
+  if (typeof origin !== 'string') {
+    return false
+  }
+
+  response.setHeader('Vary', 'Origin')
+
+  if (!isCorsOriginAllowed(origin, config)) {
     return false
   }
 
@@ -164,14 +202,12 @@ const applyCorsHeaders = (
   response.setHeader('Access-Control-Allow-Credentials', 'true')
   response.setHeader(
     'Access-Control-Allow-Headers',
-    'Content-Type, X-Training-Log-Backup-Reason',
+    'Content-Type, X-Training-Log-Backup-Reason, X-Training-Log-CSRF-Token',
   )
   response.setHeader(
     'Access-Control-Allow-Methods',
     'GET, HEAD, POST, PUT, DELETE, OPTIONS',
   )
-  response.setHeader('Vary', 'Origin')
-
   return true
 }
 
@@ -181,7 +217,11 @@ const shouldUseCrossSiteCookie = (
 ) => {
   const origin = request.headers.origin
 
-  return typeof origin === 'string' && isCorsOriginAllowed(origin, config)
+  return (
+    config.allowCrossSiteCookies === true &&
+    typeof origin === 'string' &&
+    isCorsOriginAllowed(origin, config)
+  )
 }
 
 const getCookieFlags = (config: AuthConfig, request: IncomingMessage) =>
@@ -299,9 +339,14 @@ export const createAuthApi =
       next: () => void,
     ) => {
       const requestUrl = request.url ?? ''
-      applyCorsHeaders(request, response, config)
+      const corsOriginAllowed = applyCorsHeaders(request, response, config)
 
       if (requestUrl.startsWith('/api/') && request.method === 'OPTIONS') {
+        if (typeof request.headers.origin === 'string' && !corsOriginAllowed) {
+          sendJson(response, 403, { error: 'Origin is not allowed.' })
+          return
+        }
+
         response.statusCode = 204
         response.end()
         return
@@ -320,9 +365,11 @@ export const createAuthApi =
           return
         }
 
+        const session = sessions.get(getSessionToken(request))
         sendJson(response, 200, {
           enabled: isAuthEnabled(config),
           authenticated: isAuthenticated(request, config),
+          ...(session ? { csrfToken: session.csrfToken } : {}),
         })
         return
       }
@@ -378,18 +425,24 @@ export const createAuthApi =
 
         loginAttempts.delete(clientIp)
         const token = randomBytes(32).toString('base64url')
-        sessions.add(token)
+        const csrfToken = randomBytes(32).toString('base64url')
+        sessions.set(token, { csrfToken })
         response.setHeader(
           'Set-Cookie',
           `${authCookieName}=${encodeURIComponent(token)}; ${getCookieFlags(config, request)}`,
         )
         auditLogin(request, 'success')
-        sendJson(response, 200, { authenticated: true })
+        sendJson(response, 200, { authenticated: true, csrfToken })
         return
       }
 
       if (requestUrl === '/api/auth/logout' && request.method === 'POST') {
         const token = getSessionToken(request)
+
+        if (token && sessions.has(token) && !hasValidCsrfToken(request)) {
+          sendJson(response, 403, { error: 'Invalid CSRF token.' })
+          return
+        }
 
         if (token) {
           sessions.delete(token)
@@ -412,6 +465,16 @@ export const createAuthApi =
         }
 
         sendJson(response, 401, { error: 'Authentication required.' })
+        return
+      }
+
+      if (
+        requestUrl.startsWith('/api/') &&
+        isAuthEnabled(config) &&
+        requiresCsrfProtection(request) &&
+        !hasValidCsrfToken(request)
+      ) {
+        sendJson(response, 403, { error: 'Invalid CSRF token.' })
         return
       }
 

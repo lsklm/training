@@ -91,6 +91,15 @@ When this variable is not set, authentication is disabled only for the Vite deve
 
 Login failures are limited to five attempts per client address in a 15-minute window. Further attempts are blocked for 15 minutes. Login successes, failures, invalid requests, lockouts, and missing production configuration are written to standard output as structured JSON audit events; passwords and session tokens are never logged.
 
+Production CORS access is disabled unless the browser origin is listed explicitly:
+
+```text
+TRAINING_LOG_ALLOWED_ORIGINS=https://app.example.com
+TRAINING_LOG_ALLOW_CROSS_SITE_COOKIES=true
+```
+
+`TRAINING_LOG_ALLOW_CROSS_SITE_COOKIES` changes authenticated cookies to `SameSite=None; Secure` and should only be enabled when the UI genuinely runs on another site. Loopback origins are accepted automatically only by the Vite development server. Authenticated state-changing requests use a session-bound CSRF token automatically supplied by the app.
+
 ## Deployment
 
 Deploy the current branch to `training.kuvaja.ee` with:

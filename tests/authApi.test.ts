@@ -166,9 +166,27 @@ test('auth middleware allows local CORS preflight requests', async () => {
   assert.equal(response.headers['Access-Control-Allow-Credentials'], 'true')
 })
 
-test('auth middleware uses cross-site session cookies for local origins', async () => {
-  process.env.TRAINING_LOG_PASSWORD = 'secret'
+test('auth middleware rejects implicit local CORS origins in production', async () => {
   const response = createMockResponse()
+
+  await createAuthApi({
+    password: 'secret',
+    requirePassword: true,
+  })(
+    createMockRequest('OPTIONS', '/api/entries', '', {
+      origin: 'http://localhost:5173',
+    }),
+    response as unknown as ServerResponse,
+    () => undefined,
+  )
+
+  assert.equal(response.statusCode, 403)
+  assert.equal(response.headers['Access-Control-Allow-Origin'], undefined)
+})
+
+test('auth middleware requires explicit opt-in for cross-site cookies', async () => {
+  process.env.TRAINING_LOG_PASSWORD = 'secret'
+  const strictResponse = createMockResponse()
 
   await createAuthApi()(
     createMockRequest(
@@ -179,13 +197,55 @@ test('auth middleware uses cross-site session cookies for local origins', async 
         origin: 'http://localhost:5173',
       },
     ),
+    strictResponse as unknown as ServerResponse,
+    () => undefined,
+  )
+
+  assert.equal(strictResponse.statusCode, 200)
+  assert.match(String(strictResponse.headers['Set-Cookie']), /SameSite=Strict/)
+
+  const crossSiteResponse = createMockResponse()
+  await createAuthApi({ allowCrossSiteCookies: true })(
+    createMockRequest(
+      'POST',
+      '/api/auth/login',
+      JSON.stringify({ password: 'secret' }),
+      { origin: 'http://localhost:5173' },
+    ),
+    crossSiteResponse as unknown as ServerResponse,
+    () => undefined,
+  )
+
+  assert.match(String(crossSiteResponse.headers['Set-Cookie']), /SameSite=None/)
+  assert.match(String(crossSiteResponse.headers['Set-Cookie']), /Secure/)
+})
+
+test('auth middleware allows explicitly configured production origins', async () => {
+  const response = createMockResponse()
+
+  await createAuthApi({
+    password: 'secret',
+    requirePassword: true,
+    allowedOrigins: ['https://app.example.com'],
+  })(
+    createMockRequest('OPTIONS', '/api/entries', '', {
+      origin: 'https://app.example.com',
+      'access-control-request-headers':
+        'content-type,x-training-log-csrf-token',
+    }),
     response as unknown as ServerResponse,
     () => undefined,
   )
 
-  assert.equal(response.statusCode, 200)
-  assert.match(String(response.headers['Set-Cookie']), /SameSite=None/)
-  assert.match(String(response.headers['Set-Cookie']), /Secure/)
+  assert.equal(response.statusCode, 204)
+  assert.equal(
+    response.headers['Access-Control-Allow-Origin'],
+    'https://app.example.com',
+  )
+  assert.match(
+    String(response.headers['Access-Control-Allow-Headers']),
+    /X-Training-Log-CSRF-Token/,
+  )
 })
 
 test('auth middleware accepts login and allows requests with the session cookie', async () => {
@@ -218,6 +278,121 @@ test('auth middleware accepts login and allows requests with the session cookie'
 
   assert.equal(loginResponse.statusCode, 200)
   assert.equal(nextCalled, true)
+})
+
+test('auth middleware requires the session CSRF token for mutations', async () => {
+  const authApi = createAuthApi({
+    password: 'secret',
+    auditLogger: () => undefined,
+  })
+  const loginResponse = createMockResponse()
+
+  await authApi(
+    createMockRequest(
+      'POST',
+      '/api/auth/login',
+      JSON.stringify({ password: 'secret' }),
+    ),
+    loginResponse as unknown as ServerResponse,
+    () => undefined,
+  )
+
+  const sessionCookie = String(loginResponse.headers['Set-Cookie']).split(';')[0]
+  const { csrfToken } = JSON.parse(loginResponse.body) as { csrfToken: string }
+
+  for (const suppliedCsrfToken of ['', 'incorrect-token']) {
+    let nextCalled = false
+    const response = createMockResponse()
+
+    await authApi(
+      createMockRequest('PUT', '/api/entries', '[]', {
+        cookie: sessionCookie,
+        ...(suppliedCsrfToken
+          ? { 'x-training-log-csrf-token': suppliedCsrfToken }
+          : {}),
+      }),
+      response as unknown as ServerResponse,
+      () => {
+        nextCalled = true
+      },
+    )
+
+    assert.equal(nextCalled, false)
+    assert.equal(response.statusCode, 403)
+    assert.deepEqual(JSON.parse(response.body) as unknown, {
+      error: 'Invalid CSRF token.',
+    })
+  }
+
+  let nextCalled = false
+  await authApi(
+    createMockRequest('DELETE', '/api/backups', '{}', {
+      cookie: sessionCookie,
+      'x-training-log-csrf-token': csrfToken,
+    }),
+    createMockResponse() as unknown as ServerResponse,
+    () => {
+      nextCalled = true
+    },
+  )
+
+  assert.equal(nextCalled, true)
+  assert.equal(csrfToken.length > 32, true)
+
+  const rejectedLogoutResponse = createMockResponse()
+  await authApi(
+    createMockRequest('POST', '/api/auth/logout', '', {
+      cookie: sessionCookie,
+    }),
+    rejectedLogoutResponse as unknown as ServerResponse,
+    () => undefined,
+  )
+  assert.equal(rejectedLogoutResponse.statusCode, 403)
+
+  const logoutResponse = createMockResponse()
+  await authApi(
+    createMockRequest('POST', '/api/auth/logout', '', {
+      cookie: sessionCookie,
+      'x-training-log-csrf-token': csrfToken,
+    }),
+    logoutResponse as unknown as ServerResponse,
+    () => undefined,
+  )
+  assert.equal(logoutResponse.statusCode, 200)
+})
+
+test('auth session returns the CSRF token for an authenticated session', async () => {
+  const authApi = createAuthApi({
+    password: 'secret',
+    auditLogger: () => undefined,
+  })
+  const loginResponse = createMockResponse()
+
+  await authApi(
+    createMockRequest(
+      'POST',
+      '/api/auth/login',
+      JSON.stringify({ password: 'secret' }),
+    ),
+    loginResponse as unknown as ServerResponse,
+    () => undefined,
+  )
+
+  const loginSession = JSON.parse(loginResponse.body) as { csrfToken: string }
+  const sessionResponse = createMockResponse()
+  await authApi(
+    createMockRequest('GET', '/api/auth/session', '', {
+      cookie: String(loginResponse.headers['Set-Cookie']).split(';')[0],
+    }),
+    sessionResponse as unknown as ServerResponse,
+    () => undefined,
+  )
+
+  assert.deepEqual(JSON.parse(sessionResponse.body) as unknown, {
+    enabled: true,
+    authenticated: true,
+    csrfToken: loginSession.csrfToken,
+  })
 })
 
 test('auth middleware rate limits failed logins by client and audits attempts', async () => {

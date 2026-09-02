@@ -25,6 +25,13 @@ export default defineConfig(({ mode }) => {
   const authConfig = {
     password: env.TRAINING_LOG_PASSWORD,
     requirePassword: mode !== 'development',
+    allowLocalOrigins: mode === 'development',
+    allowedOrigins: (env.TRAINING_LOG_ALLOWED_ORIGINS ?? '')
+      .split(',')
+      .map((origin) => origin.trim())
+      .filter(Boolean),
+    allowCrossSiteCookies:
+      env.TRAINING_LOG_ALLOW_CROSS_SITE_COOKIES === 'true',
     secureCookie: env.TRAINING_LOG_SECURE_COOKIE === 'true',
     trustProxy: env.TRAINING_LOG_TRUST_PROXY === 'true',
   }
