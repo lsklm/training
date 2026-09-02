@@ -5,6 +5,7 @@ import type {
 import { exerciseTypes } from '../trainingData.js'
 import type { TrainingEntry } from '../trainingData.js'
 import type { TrainingForm } from '../appTypes.js'
+import { maxNotesLength } from '../dataLimits.js'
 
 const getExercisePlaceholder = (kind: string) => {
   if (kind === 'checkbox') {
@@ -115,6 +116,7 @@ export function EditEntryModal({
           <label className="note-field">
             <span>Notes</span>
             <textarea
+              maxLength={maxNotesLength}
               value={editForm.notes}
               onChange={(event) => updateEditForm('notes', event.target.value)}
             />

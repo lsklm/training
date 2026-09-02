@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { createAuthApi, type AuthAuditEvent } from '../authApi.js'
+import { maxAuthRequestBodyBytes } from '../src/dataLimits.js'
 
 type MockResponse = {
   statusCode: number
@@ -563,4 +564,26 @@ test('auth middleware audits malformed login requests without counting them', as
     auditEvents.map((event) => event.outcome),
     ['invalid_request', 'success'],
   )
+})
+
+test('auth middleware rejects oversized login bodies', async () => {
+  const response = createMockResponse()
+
+  await createAuthApi({
+    password: 'secret',
+    auditLogger: () => undefined,
+  })(
+    createMockRequest(
+      'POST',
+      '/api/auth/login',
+      'x'.repeat(maxAuthRequestBodyBytes + 1),
+    ),
+    response as unknown as ServerResponse,
+    () => undefined,
+  )
+
+  assert.equal(response.statusCode, 413)
+  assert.deepEqual(JSON.parse(response.body) as unknown, {
+    error: 'Payload too large.',
+  })
 })

@@ -1,22 +1,15 @@
-import { mkdir, readFile } from 'node:fs/promises'
+import { mkdir, readFile, stat } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { maxSettingsFileBytes } from './src/dataLimits.js'
 import {
   validateTrainingSettingsFile,
 } from './src/settingsData.js'
 import { writeFileAtomic } from './trainingLogStorage.js'
-
-const readRequestBody = (request: IncomingMessage) =>
-  new Promise<string>((resolveBody, reject) => {
-    let body = ''
-
-    request.on('data', (chunk: Buffer) => {
-      body += chunk.toString()
-    })
-
-    request.on('end', () => resolveBody(body))
-    request.on('error', reject)
-  })
+import {
+  PayloadTooLargeError,
+  readLimitedRequestBody,
+} from './requestBody.js'
 
 const sendJson = (
   response: ServerResponse,
@@ -33,7 +26,16 @@ export const createSettingsFileApi =
   async (request: IncomingMessage, response: ServerResponse) => {
     try {
       if (request.method === 'GET') {
-        const data = await readFile(settingsFilePath, 'utf8').catch(() => null)
+        const settingsFileStat = await stat(settingsFilePath).catch(() => null)
+
+        if (settingsFileStat && settingsFileStat.size > maxSettingsFileBytes) {
+          sendJson(response, 413, { error: 'Payload too large.' })
+          return
+        }
+
+        const data = settingsFileStat
+          ? await readFile(settingsFilePath, 'utf8')
+          : null
 
         if (data === null) {
           sendJson(response, 404, { error: 'Settings file not found.' })
@@ -47,7 +49,18 @@ export const createSettingsFileApi =
       }
 
       if (request.method === 'PUT') {
-        const body = await readRequestBody(request)
+        let body: string
+
+        try {
+          body = await readLimitedRequestBody(request, maxSettingsFileBytes)
+        } catch (error) {
+          if (error instanceof PayloadTooLargeError) {
+            sendJson(response, 413, { error: error.message })
+            return
+          }
+
+          throw error
+        }
         let parsed: unknown
 
         try {
@@ -59,11 +72,17 @@ export const createSettingsFileApi =
 
         try {
           const settingsFile = validateTrainingSettingsFile(parsed)
+          const serializedSettingsFile = `${JSON.stringify(settingsFile, null, 2)}\n`
+
+          if (Buffer.byteLength(serializedSettingsFile) > maxSettingsFileBytes) {
+            sendJson(response, 413, { error: 'Payload too large.' })
+            return
+          }
 
           await mkdir(dirname(settingsFilePath), { recursive: true })
           await writeFileAtomic(
             settingsFilePath,
-            `${JSON.stringify(settingsFile, null, 2)}\n`,
+            serializedSettingsFile,
           )
           sendJson(response, 200, settingsFile)
         } catch (error) {

@@ -86,6 +86,7 @@ import { LogSection } from './components/LogSection.js'
 import { RunningTrendSection } from './components/RunningTrendSection.js'
 import { SummaryPanels } from './components/SummaryPanels.js'
 import { SummaryChartSection } from './components/SummaryChartSection.js'
+import { maxSettingsFileBytes } from './dataLimits.js'
 import './App.css'
 
 const themeStorageKey = 'training-log:theme'
@@ -1362,6 +1363,10 @@ function App() {
     })
 
     try {
+      if (file.size > maxSettingsFileBytes) {
+        throw new Error('Settings file must be 256 KiB or smaller.')
+      }
+
       const settingsFile = validateTrainingSettingsFile(
         JSON.parse(await file.text()) as unknown,
         getDefaultUserPreferences(),

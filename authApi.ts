@@ -1,5 +1,10 @@
 import { timingSafeEqual, randomBytes } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { maxAuthRequestBodyBytes } from './src/dataLimits.js'
+import {
+  PayloadTooLargeError,
+  readLimitedRequestBody,
+} from './requestBody.js'
 
 const authCookieName = 'training_log_session'
 const csrfHeaderName = 'x-training-log-csrf-token'
@@ -45,18 +50,6 @@ type LoginAttemptState = {
   failedAt: number[]
   lockedUntil: number
 }
-
-const readRequestBody = (request: IncomingMessage) =>
-  new Promise<string>((resolveBody, reject) => {
-    let body = ''
-
-    request.on('data', (chunk: Buffer) => {
-      body += chunk.toString()
-    })
-
-    request.on('end', () => resolveBody(body))
-    request.on('error', reject)
-  })
 
 const sendJson = (
   response: ServerResponse,
@@ -441,7 +434,19 @@ export const createAuthApi =
           return
         }
 
-        const body = await readRequestBody(request)
+        let body: string
+
+        try {
+          body = await readLimitedRequestBody(request, maxAuthRequestBodyBytes)
+        } catch (error) {
+          if (error instanceof PayloadTooLargeError) {
+            auditLogin(request, 'invalid_request')
+            sendJson(response, 413, { error: error.message })
+            return
+          }
+
+          throw error
+        }
         let password: string
 
         try {

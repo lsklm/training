@@ -9,6 +9,10 @@ import {
   createTrainingLogBackupApi,
   createTrainingLogFileApi,
 } from '../trainingLogFileApi.js'
+import {
+  maxBackupCommandBodyBytes,
+  maxTrainingLogFileBytes,
+} from '../src/dataLimits.js'
 
 type MockResponse = {
   statusCode: number
@@ -149,6 +153,20 @@ test('API middleware rejects invalid JSON', async () => {
   try {
     assert.equal(apiCall.response.statusCode, 400)
     assert.deepEqual(apiCall.json, { error: 'Invalid JSON.' })
+  } finally {
+    await cleanupApiCall(apiCall)
+  }
+})
+
+test('API middleware rejects oversized request bodies', async () => {
+  const apiCall = await callApi(
+    'PUT',
+    'x'.repeat(maxTrainingLogFileBytes + 1),
+  )
+
+  try {
+    assert.equal(apiCall.response.statusCode, 413)
+    assert.deepEqual(apiCall.json, { error: 'Payload too large.' })
   } finally {
     await cleanupApiCall(apiCall)
   }
@@ -422,6 +440,35 @@ test('backup API downloads a selected backup', async () => {
     assert.deepEqual(JSON.parse(apiCall.response.body) as unknown, backupContent)
   } finally {
     await cleanupApiCall(apiCall)
+  }
+})
+
+test('backup API rejects oversized command bodies and stored backups', async () => {
+  const commandCall = await callBackupApi(
+    'DELETE',
+    'x'.repeat(maxBackupCommandBodyBytes + 1),
+  )
+
+  try {
+    assert.equal(commandCall.response.statusCode, 413)
+    assert.deepEqual(commandCall.json, { error: 'Payload too large.' })
+  } finally {
+    await cleanupApiCall(commandCall)
+  }
+
+  const backupFileName = 'training-log-20260825090000000-manual.json'
+  const downloadCall = await callBackupApi('GET', '', {
+    url: `/?fileName=${backupFileName}`,
+    backups: {
+      [backupFileName]: 'x'.repeat(maxTrainingLogFileBytes),
+    },
+  })
+
+  try {
+    assert.equal(downloadCall.response.statusCode, 413)
+    assert.deepEqual(downloadCall.json, { error: 'Payload too large.' })
+  } finally {
+    await cleanupApiCall(downloadCall)
   }
 })
 

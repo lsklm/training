@@ -1,6 +1,7 @@
 import { isValidDateKey, sumDistance } from './dateSummaries.js'
 import { normalizeExerciseValue, parseExerciseInput } from './exerciseParsing.js'
 import { parseRunningInput } from './runningParsing.js'
+import { validateImportedEntries } from './trainingValidation.js'
 import {
   exerciseTypes,
   runningExerciseKey,
@@ -8,6 +9,13 @@ import {
   type ExerciseType,
   type TrainingEntry,
 } from './entryTypes.js'
+import {
+  maxCsvColumns,
+  maxExerciseLabelLength,
+  maxExerciseTypes,
+  maxTrainingEntries,
+  maxTrainingLogFileBytes,
+} from './dataLimits.js'
 
 const parseDistanceOnlyRunning = (value: string): TrainingEntry['running'] | null => {
   const distances = value.split('+').map((part) => Number(part.trim()))
@@ -84,6 +92,10 @@ const createExerciseKey = (label: string, existingKeys: Set<string>) => {
 }
 
 const parseCsvRows = (csvText: string) => {
+  if (new TextEncoder().encode(csvText).byteLength > maxTrainingLogFileBytes) {
+    throw new Error('Import file must be 2 MiB or smaller.')
+  }
+
   const firstLine = csvText.split('\n')[0] ?? ''
   const delimiter = firstLine.includes('\t')
     ? '\t'
@@ -111,6 +123,10 @@ const parseCsvRows = (csvText: string) => {
     }
 
     if (character === delimiter && !isQuoted) {
+      if (currentRow.length >= maxCsvColumns) {
+        throw new Error(`CSV cannot contain more than ${maxCsvColumns} columns.`)
+      }
+
       currentRow.push(currentCell.trim())
       currentCell = ''
       continue
@@ -123,6 +139,12 @@ const parseCsvRows = (csvText: string) => {
 
       currentRow.push(currentCell.trim())
       if (currentRow.some((cell) => cell !== '')) {
+        if (rows.length > maxTrainingEntries) {
+          throw new Error(
+            `CSV cannot contain more than ${maxTrainingEntries} entries.`,
+          )
+        }
+
         rows.push(currentRow)
       }
       currentCell = ''
@@ -136,6 +158,10 @@ const parseCsvRows = (csvText: string) => {
   currentRow.push(currentCell.trim())
   if (currentRow.some((cell) => cell !== '')) {
     rows.push(currentRow)
+  }
+
+  if (rows.length > maxTrainingEntries + 1) {
+    throw new Error(`CSV cannot contain more than ${maxTrainingEntries} entries.`)
   }
 
   return rows
@@ -189,6 +215,12 @@ const discoverExerciseTypes = (
       configuredHeaderKeys.has(normalizedHeader)
     ) {
       return []
+    }
+
+    if (header.length > maxExerciseLabelLength) {
+      throw new Error(
+        `CSV exercise labels cannot exceed ${maxExerciseLabelLength} characters.`,
+      )
     }
 
     const values = rows
@@ -313,6 +345,12 @@ export const parseCsvEntries = (
   )
   const sourceExerciseTypes = [...baseExerciseTypes, ...discoveredExerciseTypes]
 
+  if (sourceExerciseTypes.length > maxExerciseTypes) {
+    throw new Error(
+      `CSV cannot contain more than ${maxExerciseTypes} exercise types.`,
+    )
+  }
+
   if (discoveredExerciseTypes.length > 0) {
     options?.onExerciseTypesDiscovered?.(discoveredExerciseTypes)
   }
@@ -320,7 +358,7 @@ export const parseCsvEntries = (
     options?.onExerciseTypesChanged?.(sourceExerciseTypes)
   }
 
-  return rows.flatMap((row, index) => {
+  const parsedEntries = rows.flatMap((row, index) => {
     const entryLabel = `CSV row ${index + 2}`
     const date = parseImportedDate(row[dateIndex] ?? '')
 
@@ -403,4 +441,12 @@ export const parseCsvEntries = (
 
     return [importedEntry]
   })
+
+  const validatedEntries = validateImportedEntries(parsedEntries)
+
+  if (typeof validatedEntries === 'string') {
+    throw new Error(validatedEntries)
+  }
+
+  return validatedEntries
 }

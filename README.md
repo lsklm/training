@@ -102,6 +102,17 @@ TRAINING_LOG_ALLOW_CROSS_SITE_COOKIES=true
 
 The production reverse proxy must terminate HTTPS, replace client-supplied `X-Forwarded-For` and `X-Forwarded-Proto` headers, and forward `X-Forwarded-Proto: https`. Do not enable `TRAINING_LOG_TRUST_PROXY` when the Node server is directly reachable by untrusted clients.
 
+Request and stored-data limits protect the file-backed APIs from excessive memory, CPU, and disk use:
+
+- login bodies: 4 KiB
+- backup create, restore, and delete commands: 8 KiB
+- settings files: 256 KiB
+- training logs, backups, and browser imports: 2 MiB
+- training logs: 10,000 entries, 10,000 characters per note, 100 exercises per entry, and 100 sets per exercise
+- settings: 100 exercise types with keys and labels up to 100 characters
+
+Oversized HTTP payloads and stored files return `413 Payload Too Large`. Browser imports are rejected before their contents are read.
+
 ## Deployment
 
 Deploy the current branch to `training.kuvaja.ee` with:

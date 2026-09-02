@@ -14,6 +14,7 @@ import type {
   SaveEntriesOptions,
   SaveStatus,
 } from './appTypes.js'
+import { maxTrainingLogFileBytes } from './dataLimits.js'
 
 type SaveEntries = (
   nextEntries: TrainingEntry[],
@@ -104,6 +105,14 @@ export function useImportExport({
     event.target.value = ''
 
     if (!file) {
+      return
+    }
+
+    if (file.size > maxTrainingLogFileBytes) {
+      setSaveStatus({
+        type: 'error',
+        message: 'Import file must be 2 MiB or smaller.',
+      })
       return
     }
 

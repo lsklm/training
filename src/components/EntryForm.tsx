@@ -1,6 +1,7 @@
 import type { FormEvent } from 'react'
 import { exerciseTypes } from '../trainingData.js'
 import type { TrainingForm } from '../appTypes.js'
+import { maxNotesLength } from '../dataLimits.js'
 
 const getExercisePlaceholder = (kind: string) => {
   if (kind === 'checkbox') {
@@ -95,6 +96,7 @@ export function EntryForm({
           <label className="note-field entry-note-field">
             <span>Notes</span>
             <textarea
+              maxLength={maxNotesLength}
               placeholder="optional"
               value={form.notes}
               onChange={(event) => updateForm('notes', event.target.value)}

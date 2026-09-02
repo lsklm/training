@@ -18,6 +18,12 @@ import {
   validateImportedEntries,
   validateTrainingLogFile,
 } from '../src/trainingData.js'
+import {
+  maxNotesLength,
+  maxSetsPerExercise,
+  maxTrainingEntries,
+  maxTrainingLogFileBytes,
+} from '../src/dataLimits.js'
 import type { ExerciseType, TrainingEntry } from '../src/trainingData.js'
 
 const comparableEntry = (entry: TrainingEntry) => ({
@@ -677,4 +683,49 @@ test('calculates running pace in seconds per kilometer', () => {
   assert.equal(formatDurationSeconds(calculatePaceSeconds(2.8, '15:00') ?? 0), '5:21')
   assert.equal(calculatePaceSeconds(0, '15:00'), null)
   assert.equal(calculatePaceSeconds(5, 'not-time'), null)
+})
+
+test('rejects oversized training log structures', () => {
+  assert.equal(
+    validateImportedEntries(
+      Array.from({ length: maxTrainingEntries + 1 }, () => ({})),
+    ),
+    `Training log cannot contain more than ${maxTrainingEntries} entries.`,
+  )
+
+  assert.throws(
+    () =>
+      validateImportedEntries([
+        {
+          id: 'long-notes',
+          date: '2026-09-02',
+          notes: 'x'.repeat(maxNotesLength + 1),
+        },
+      ]),
+    /notes cannot exceed 10000 characters/,
+  )
+
+  assert.throws(
+    () =>
+      validateImportedEntries([
+        {
+          id: 'many-sets',
+          date: '2026-09-02',
+          exercises: {
+            pushUps: {
+              total: maxSetsPerExercise + 1,
+              sets: Array.from({ length: maxSetsPerExercise + 1 }, () => 1),
+            },
+          },
+        },
+      ]),
+    /cannot contain more than 100 sets/,
+  )
+})
+
+test('rejects oversized CSV text before parsing rows', () => {
+  assert.throws(
+    () => parseCsvEntries('x'.repeat(maxTrainingLogFileBytes + 1)),
+    /must be 2 MiB or smaller/,
+  )
 })

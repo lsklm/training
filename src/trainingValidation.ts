@@ -6,6 +6,14 @@ import {
 } from './exerciseParsing.js'
 import { normalizeRunning } from './runningParsing.js'
 import {
+  maxEntryIdLength,
+  maxExerciseKeyLength,
+  maxExercisesPerEntry,
+  maxNotesLength,
+  maxSetsPerExercise,
+  maxTrainingEntries,
+} from './dataLimits.js'
+import {
   trainingLogSchemaVersion,
   runningExerciseKey,
   type DistanceTimeExerciseValue,
@@ -25,6 +33,10 @@ export const validateImportedEntries = (
     return 'Import file must contain a JSON array of entries.'
   }
 
+  if (value.length > maxTrainingEntries) {
+    return `Training log cannot contain more than ${maxTrainingEntries} entries.`
+  }
+
   return value.map((entry, index) => {
     const entryLabel = `Entry ${index + 1}`
 
@@ -34,6 +46,12 @@ export const validateImportedEntries = (
 
     if (typeof entry.id !== 'string' || entry.id.trim() === '') {
       throw new Error(`${entryLabel} needs a non-empty id.`)
+    }
+
+    if (entry.id.length > maxEntryIdLength) {
+      throw new Error(
+        `${entryLabel} id cannot exceed ${maxEntryIdLength} characters.`,
+      )
     }
 
     if (typeof entry.date !== 'string' || !isValidDateKey(entry.date)) {
@@ -48,6 +66,12 @@ export const validateImportedEntries = (
     if (entry.notes !== undefined) {
       if (typeof entry.notes !== 'string') {
         throw new Error(`${entryLabel} notes must be text.`)
+      }
+
+      if (entry.notes.length > maxNotesLength) {
+        throw new Error(
+          `${entryLabel} notes cannot exceed ${maxNotesLength} characters.`,
+        )
       }
 
       if (entry.notes.trim()) {
@@ -79,6 +103,12 @@ export const validateImportedEntries = (
       const sets = Array.isArray(entry.running.sets)
         ? entry.running.sets
         : undefined
+
+      if (sets && sets.length > maxSetsPerExercise) {
+        throw new Error(
+          `${entryLabel} running cannot contain more than ${maxSetsPerExercise} sets.`,
+        )
+      }
 
       if (
         sets?.some(
@@ -123,9 +153,23 @@ export const validateImportedEntries = (
         throw new Error(`${entryLabel} exercises must be an object.`)
       }
 
+      const exerciseEntries = Object.entries(entry.exercises)
+
+      if (exerciseEntries.length > maxExercisesPerEntry) {
+        throw new Error(
+          `${entryLabel} cannot contain more than ${maxExercisesPerEntry} exercises.`,
+        )
+      }
+
       const exercises: Record<string, ExerciseEntryValue> = {}
 
-      Object.entries(entry.exercises).forEach(([exerciseKey, value]) => {
+      exerciseEntries.forEach(([exerciseKey, value]) => {
+        if (!exerciseKey || exerciseKey.length > maxExerciseKeyLength) {
+          throw new Error(
+            `${entryLabel} exercise keys must contain 1-${maxExerciseKeyLength} characters.`,
+          )
+        }
+
         if (typeof value === 'number') {
           if (!Number.isFinite(value) || value < 0 || !Number.isInteger(value)) {
             throw new Error(
@@ -144,6 +188,16 @@ export const validateImportedEntries = (
         }
 
         if ('distanceKm' in value) {
+          const distanceTimeSets = Array.isArray(value.sets)
+            ? value.sets
+            : undefined
+
+          if (distanceTimeSets && distanceTimeSets.length > maxSetsPerExercise) {
+            throw new Error(
+              `${entryLabel} exercise "${exerciseKey}" cannot contain more than ${maxSetsPerExercise} sets.`,
+            )
+          }
+
           if (
             typeof value.distanceKm !== 'number' ||
             !Number.isFinite(value.distanceKm) ||
@@ -164,6 +218,23 @@ export const validateImportedEntries = (
             )
           }
 
+          if (
+            distanceTimeSets?.some(
+              (set) =>
+                !isRecord(set) ||
+                typeof set.distanceKm !== 'number' ||
+                !Number.isFinite(set.distanceKm) ||
+                set.distanceKm <= 0 ||
+                (set.time !== undefined &&
+                  (typeof set.time !== 'string' ||
+                    parseDurationSeconds(set.time) === null)),
+            )
+          ) {
+            throw new Error(
+              `${entryLabel} exercise "${exerciseKey}" sets need positive distance and valid time.`,
+            )
+          }
+
           exercises[exerciseKey] = normalizeDistanceTimeExerciseValue(
             value as DistanceTimeExerciseValue,
           )
@@ -171,6 +242,12 @@ export const validateImportedEntries = (
         }
 
         const sets = Array.isArray(value.sets) ? value.sets : undefined
+
+        if (sets && sets.length > maxSetsPerExercise) {
+          throw new Error(
+            `${entryLabel} exercise "${exerciseKey}" cannot contain more than ${maxSetsPerExercise} sets.`,
+          )
+        }
 
         if (sets?.some((set) => isRecord(set))) {
           const weightedSets = sets as unknown[]

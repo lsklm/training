@@ -7,6 +7,10 @@ import { tmpdir } from 'node:os'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { createSettingsFileApi } from '../settingsFileApi.js'
 import { createTrainingSettingsFile } from '../src/settingsData.js'
+import {
+  maxExerciseTypes,
+  maxSettingsFileBytes,
+} from '../src/dataLimits.js'
 
 type MockResponse = {
   statusCode: number
@@ -143,5 +147,41 @@ test('settings API rejects invalid settings files', async () => {
     })
   } finally {
     await cleanupApiCall(apiCall)
+  }
+})
+
+test('settings API rejects oversized bodies and exercise collections', async () => {
+  const oversizedBodyCall = await callApi(
+    'PUT',
+    'x'.repeat(maxSettingsFileBytes + 1),
+  )
+
+  try {
+    assert.equal(oversizedBodyCall.response.statusCode, 413)
+    assert.deepEqual(oversizedBodyCall.json, { error: 'Payload too large.' })
+  } finally {
+    await cleanupApiCall(oversizedBodyCall)
+  }
+
+  const settingsFile = createTrainingSettingsFile({
+    exerciseTypes: Array.from({ length: maxExerciseTypes + 1 }, (_, index) => ({
+      key: `exercise${index}`,
+      label: `Exercise ${index}`,
+      kind: 'sets',
+    })),
+  })
+  const oversizedCollectionCall = await callApi(
+    'PUT',
+    JSON.stringify(settingsFile),
+  )
+
+  try {
+    assert.equal(oversizedCollectionCall.response.statusCode, 400)
+    assert.match(
+      (oversizedCollectionCall.json as { error: string }).error,
+      /cannot contain more than 100 exercise types/,
+    )
+  } finally {
+    await cleanupApiCall(oversizedCollectionCall)
   }
 })

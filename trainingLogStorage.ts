@@ -1,5 +1,6 @@
 import {
   mkdir,
+  copyFile,
   readFile,
   readdir,
   rename,
@@ -8,6 +9,7 @@ import {
   writeFile,
 } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
+import { PayloadTooLargeError } from './requestBody.js'
 
 export type BackupReason = 'import' | 'delete' | 'clear' | 'restore' | 'manual'
 
@@ -43,11 +45,16 @@ export const isTrainingLogBackupFileName = (fileName: string) =>
 export const writeBackup = async (
   dataFilePath: string,
   reason: BackupReason,
+  maxBytes = Number.POSITIVE_INFINITY,
 ) => {
-  const currentData = await readFile(dataFilePath, 'utf8').catch(() => null)
+  const currentFileStat = await stat(dataFilePath).catch(() => null)
 
-  if (currentData === null) {
+  if (currentFileStat === null) {
     return null
+  }
+
+  if (currentFileStat.size > maxBytes) {
+    throw new PayloadTooLargeError()
   }
 
   const backupDirectory = getBackupDirectory(dataFilePath)
@@ -57,7 +64,7 @@ export const writeBackup = async (
   )
 
   await mkdir(backupDirectory, { recursive: true })
-  await writeFile(backupFilePath, currentData)
+  await copyFile(dataFilePath, backupFilePath)
 
   return backupFilePath
 }
@@ -92,12 +99,22 @@ export const listBackups = async (
   )
 }
 
-export const readBackup = async (dataFilePath: string, fileName: string) => {
+export const readBackup = async (
+  dataFilePath: string,
+  fileName: string,
+  maxBytes = Number.POSITIVE_INFINITY,
+) => {
   if (!isTrainingLogBackupFileName(fileName)) {
     throw new Error('Invalid backup file name.')
   }
 
-  return readFile(join(getBackupDirectory(dataFilePath), fileName), 'utf8')
+  const backupFilePath = join(getBackupDirectory(dataFilePath), fileName)
+
+  if ((await stat(backupFilePath)).size > maxBytes) {
+    throw new PayloadTooLargeError()
+  }
+
+  return readFile(backupFilePath, 'utf8')
 }
 
 export const deleteBackup = async (dataFilePath: string, fileName: string) => {

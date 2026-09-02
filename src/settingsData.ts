@@ -2,6 +2,11 @@ import type { GoalSettings, UserPreferences } from './appTypes.js'
 import { defaultTrainingGoals } from './goals.js'
 import type { ExerciseType } from './trainingData.js'
 import { defaultExerciseTypes } from './trainingData.js'
+import {
+  maxExerciseKeyLength,
+  maxExerciseLabelLength,
+  maxExerciseTypes,
+} from './dataLimits.js'
 
 export const trainingSettingsSchemaVersion = 1
 
@@ -46,8 +51,10 @@ const isExerciseType = (value: unknown): value is ExerciseType => {
   return (
     typeof value.key === 'string' &&
     value.key.trim() !== '' &&
+    value.key.length <= maxExerciseKeyLength &&
     typeof value.label === 'string' &&
     value.label.trim() !== '' &&
+    value.label.length <= maxExerciseLabelLength &&
     (value.kind === undefined ||
       value.kind === 'sets' ||
       value.kind === 'weightedSets' ||
@@ -56,9 +63,41 @@ const isExerciseType = (value: unknown): value is ExerciseType => {
   )
 }
 
+const normalizeVisibility = (
+  value: unknown,
+  fallbackVisibility: Record<string, boolean>,
+) => {
+  if (!isRecord(value)) {
+    return fallbackVisibility
+  }
+
+  const visibilityEntries = Object.entries(value)
+
+  if (
+    visibilityEntries.length > maxExerciseTypes ||
+    visibilityEntries.some(
+      ([key]) => !key || key.length > maxExerciseKeyLength,
+    )
+  ) {
+    throw new Error('Settings exercise visibility configuration is too large.')
+  }
+
+  return Object.fromEntries(
+    visibilityEntries.filter(
+      (entry): entry is [string, boolean] => typeof entry[1] === 'boolean',
+    ),
+  )
+}
+
 export const normalizeExerciseTypes = (value: unknown): ExerciseType[] => {
   if (!Array.isArray(value)) {
     throw new Error('Settings exercise types must be an array.')
+  }
+
+  if (value.length > maxExerciseTypes) {
+    throw new Error(
+      `Settings cannot contain more than ${maxExerciseTypes} exercise types.`,
+    )
   }
 
   const exerciseKeys = new Set<string>()
@@ -94,6 +133,16 @@ export const normalizeGoalSettings = (value: unknown): GoalSettings => {
   const distanceKm = value.runBenchmark.distanceKm
   const distanceToleranceKm = value.runBenchmark.distanceToleranceKm
   const time = value.runBenchmark.time
+  const exerciseGoals = Object.entries(value.exercises)
+
+  if (
+    exerciseGoals.length > maxExerciseTypes ||
+    exerciseGoals.some(
+      ([key]) => !key || key.length > maxExerciseKeyLength,
+    )
+  ) {
+    throw new Error('Settings exercise goal configuration is too large.')
+  }
 
   if (
     typeof distanceKm !== 'number' ||
@@ -109,7 +158,7 @@ export const normalizeGoalSettings = (value: unknown): GoalSettings => {
 
   return {
     exercises: Object.fromEntries(
-      Object.entries(value.exercises).flatMap(([key, goal]) =>
+      exerciseGoals.flatMap(([key, goal]) =>
         typeof goal === 'number' &&
         Number.isFinite(goal) &&
         goal >= 0 &&
@@ -143,22 +192,14 @@ export const normalizeUserPreferences = (
       value.personalBestMode === 'set' || value.personalBestMode === 'total'
         ? value.personalBestMode
         : fallbackPreferences.personalBestMode,
-    personalBestVisibility: isRecord(value.personalBestVisibility)
-      ? Object.fromEntries(
-          Object.entries(value.personalBestVisibility).filter(
-            (entry): entry is [string, boolean] =>
-              typeof entry[1] === 'boolean',
-          ),
-        )
-      : fallbackPreferences.personalBestVisibility,
-    totalsVisibility: isRecord(value.totalsVisibility)
-      ? Object.fromEntries(
-          Object.entries(value.totalsVisibility).filter(
-            (entry): entry is [string, boolean] =>
-              typeof entry[1] === 'boolean',
-          ),
-        )
-      : fallbackPreferences.totalsVisibility,
+    personalBestVisibility: normalizeVisibility(
+      value.personalBestVisibility,
+      fallbackPreferences.personalBestVisibility,
+    ),
+    totalsVisibility: normalizeVisibility(
+      value.totalsVisibility,
+      fallbackPreferences.totalsVisibility,
+    ),
     chartRange:
       value.chartRange === 7 || value.chartRange === 30 || value.chartRange === 90
         ? value.chartRange

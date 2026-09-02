@@ -22,6 +22,7 @@ import type {
 } from '../appTypes.js'
 import type { TrainingSettingsFile } from '../settingsData.js'
 import { fetchApi } from '../apiClient.js'
+import { maxExerciseLabelLength } from '../dataLimits.js'
 
 type AdminSettingsModalProps = {
   exerciseTypes: ExerciseType[]
@@ -935,6 +936,7 @@ export function AdminSettingsModal({
                         <td>
                           <input
                             aria-label="Label"
+                            maxLength={maxExerciseLabelLength}
                             type="text"
                             value={exercise.label}
                             onChange={(event) =>
@@ -1061,6 +1063,7 @@ export function AdminSettingsModal({
                 <label>
                   <span>New exercise</span>
                   <input
+                    maxLength={maxExerciseLabelLength}
                     type="text"
                     value={newExerciseLabel}
                     onChange={(event) => {

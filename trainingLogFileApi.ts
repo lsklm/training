@@ -1,10 +1,15 @@
-import { mkdir, readFile } from 'node:fs/promises'
+import { mkdir, readFile, stat } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import {
+  maxBackupCommandBodyBytes,
+  maxTrainingLogFileBytes,
+} from './src/dataLimits.js'
 import {
   createTrainingLogFile,
   validateTrainingLogFile,
 } from './src/trainingData.js'
+import type { TrainingEntry, TrainingLogFile } from './src/trainingData.js'
 import {
   listBackups,
   deleteBackup,
@@ -13,18 +18,10 @@ import {
   writeFileAtomic,
   type BackupReason,
 } from './trainingLogStorage.js'
-
-const readRequestBody = (request: IncomingMessage) =>
-  new Promise<string>((resolveBody, reject) => {
-    let body = ''
-
-    request.on('data', (chunk: Buffer) => {
-      body += chunk.toString()
-    })
-
-    request.on('end', () => resolveBody(body))
-    request.on('error', reject)
-  })
+import {
+  PayloadTooLargeError,
+  readLimitedRequestBody,
+} from './requestBody.js'
 
 const sendJson = (
   response: ServerResponse,
@@ -34,6 +31,23 @@ const sendJson = (
   response.statusCode = statusCode
   response.setHeader('Content-Type', 'application/json')
   response.end(JSON.stringify(payload))
+}
+
+const readBodyOrSendError = async (
+  request: IncomingMessage,
+  response: ServerResponse,
+  maxBytes: number,
+) => {
+  try {
+    return await readLimitedRequestBody(request, maxBytes)
+  } catch (error) {
+    if (error instanceof PayloadTooLargeError) {
+      sendJson(response, 413, { error: error.message })
+      return null
+    }
+
+    throw error
+  }
 }
 
 const getQueryParam = (request: IncomingMessage, key: string) =>
@@ -51,14 +65,48 @@ const getBackupReason = (request: IncomingMessage): BackupReason | null => {
     : null
 }
 
+const createBoundedTrainingLogFile = (
+  entries: TrainingEntry[],
+): TrainingLogFile => {
+  const trainingLogFile = createTrainingLogFile(entries)
+  const validatedEntries = validateTrainingLogFile(trainingLogFile)
+
+  if (typeof validatedEntries === 'string') {
+    throw new Error(validatedEntries)
+  }
+
+  return createTrainingLogFile(validatedEntries)
+}
+
+const serializeTrainingLogFile = (trainingLogFile: TrainingLogFile) => {
+  const serializedFile = `${JSON.stringify(trainingLogFile, null, 2)}\n`
+
+  if (Buffer.byteLength(serializedFile) > maxTrainingLogFileBytes) {
+    throw new PayloadTooLargeError()
+  }
+
+  return serializedFile
+}
+
+const readLimitedFile = async (filePath: string, maxBytes: number) => {
+  const fileStat = await stat(filePath)
+
+  if (fileStat.size > maxBytes) {
+    throw new PayloadTooLargeError()
+  }
+
+  return readFile(filePath, 'utf8')
+}
+
 export const createTrainingLogFileApi =
   (dataFilePath: string) =>
   async (request: IncomingMessage, response: ServerResponse) => {
     try {
       if (request.method === 'GET') {
-        const data = await readFile(dataFilePath, 'utf8').catch(
-          () => `${JSON.stringify(createTrainingLogFile([]), null, 2)}\n`,
-        )
+        const dataFileStat = await stat(dataFilePath).catch(() => null)
+        const data = dataFileStat
+          ? await readLimitedFile(dataFilePath, maxTrainingLogFileBytes)
+          : `${JSON.stringify(createTrainingLogFile([]), null, 2)}\n`
         response.statusCode = 200
         response.setHeader('Content-Type', 'application/json')
         response.end(data)
@@ -66,7 +114,15 @@ export const createTrainingLogFileApi =
       }
 
       if (request.method === 'PUT') {
-        const body = await readRequestBody(request)
+        const body = await readBodyOrSendError(
+          request,
+          response,
+          maxTrainingLogFileBytes,
+        )
+
+        if (body === null) {
+          return
+        }
         let parsed: unknown
 
         try {
@@ -92,23 +148,42 @@ export const createTrainingLogFileApi =
           return
         }
 
-        const trainingLogFile = createTrainingLogFile(validatedEntries)
+        let trainingLogFile: TrainingLogFile
+
+        try {
+          trainingLogFile = createBoundedTrainingLogFile(validatedEntries)
+        } catch (error) {
+          sendJson(response, 400, {
+            error: error instanceof Error ? error.message : 'Invalid training log.',
+          })
+          return
+        }
+        const serializedTrainingLogFile = serializeTrainingLogFile(trainingLogFile)
         const backupReason = getBackupReason(request)
 
         await mkdir(dirname(dataFilePath), { recursive: true })
         if (backupReason) {
-          await writeBackup(dataFilePath, backupReason)
+          await writeBackup(
+            dataFilePath,
+            backupReason,
+            maxTrainingLogFileBytes,
+          )
         }
         await writeFileAtomic(
           dataFilePath,
-          `${JSON.stringify(trainingLogFile, null, 2)}\n`,
+          serializedTrainingLogFile,
         )
         sendJson(response, 200, trainingLogFile.entries)
         return
       }
 
       sendJson(response, 405, { error: 'Method not allowed.' })
-    } catch {
+    } catch (error) {
+      if (error instanceof PayloadTooLargeError) {
+        sendJson(response, 413, { error: error.message })
+        return
+      }
+
       sendJson(response, 500, { error: 'Unable to access training log.' })
     }
   }
@@ -121,7 +196,11 @@ export const createTrainingLogBackupApi =
         const fileName = getQueryParam(request, 'fileName')
 
         if (fileName) {
-          const backupData = await readBackup(dataFilePath, fileName)
+          const backupData = await readBackup(
+            dataFilePath,
+            fileName,
+            maxTrainingLogFileBytes,
+          )
 
           response.statusCode = 200
           response.setHeader('Content-Type', 'application/json')
@@ -138,7 +217,15 @@ export const createTrainingLogBackupApi =
       }
 
       if (request.method === 'POST') {
-        const body = await readRequestBody(request)
+        const body = await readBodyOrSendError(
+          request,
+          response,
+          maxBackupCommandBodyBytes,
+        )
+
+        if (body === null) {
+          return
+        }
         let parsed: unknown
 
         try {
@@ -157,7 +244,11 @@ export const createTrainingLogBackupApi =
             : ''
 
         if (!fileName) {
-          const backupFilePath = await writeBackup(dataFilePath, 'manual')
+          const backupFilePath = await writeBackup(
+            dataFilePath,
+            'manual',
+            maxTrainingLogFileBytes,
+          )
 
           if (backupFilePath === null) {
             sendJson(response, 404, { error: 'Training log file not found.' })
@@ -172,9 +263,19 @@ export const createTrainingLogBackupApi =
 
         try {
           validatedEntries = validateTrainingLogFile(
-            JSON.parse(await readBackup(dataFilePath, fileName)) as unknown,
+            JSON.parse(
+              await readBackup(
+                dataFilePath,
+                fileName,
+                maxTrainingLogFileBytes,
+              ),
+            ) as unknown,
           )
         } catch (error) {
+          if (error instanceof PayloadTooLargeError) {
+            throw error
+          }
+
           sendJson(response, 400, {
             error:
               error instanceof Error
@@ -189,20 +290,42 @@ export const createTrainingLogBackupApi =
           return
         }
 
-        const trainingLogFile = createTrainingLogFile(validatedEntries)
+        let trainingLogFile: TrainingLogFile
+
+        try {
+          trainingLogFile = createBoundedTrainingLogFile(validatedEntries)
+        } catch (error) {
+          sendJson(response, 400, {
+            error: error instanceof Error ? error.message : 'Invalid backup file.',
+          })
+          return
+        }
+        const serializedTrainingLogFile = serializeTrainingLogFile(trainingLogFile)
 
         await mkdir(dirname(dataFilePath), { recursive: true })
-        await writeBackup(dataFilePath, 'restore')
+        await writeBackup(
+          dataFilePath,
+          'restore',
+          maxTrainingLogFileBytes,
+        )
         await writeFileAtomic(
           dataFilePath,
-          `${JSON.stringify(trainingLogFile, null, 2)}\n`,
+          serializedTrainingLogFile,
         )
         sendJson(response, 200, trainingLogFile.entries)
         return
       }
 
       if (request.method === 'DELETE') {
-        const body = await readRequestBody(request)
+        const body = await readBodyOrSendError(
+          request,
+          response,
+          maxBackupCommandBodyBytes,
+        )
+
+        if (body === null) {
+          return
+        }
         let parsed: unknown
 
         try {
@@ -231,7 +354,12 @@ export const createTrainingLogBackupApi =
       }
 
       sendJson(response, 405, { error: 'Method not allowed.' })
-    } catch {
+    } catch (error) {
+      if (error instanceof PayloadTooLargeError) {
+        sendJson(response, 413, { error: error.message })
+        return
+      }
+
       sendJson(response, 500, { error: 'Unable to access backups.' })
     }
   }
