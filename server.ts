@@ -67,6 +67,7 @@ const host = process.env.HOST ?? process.env.TRAINING_LOG_HOST ?? '127.0.0.1'
 const authMiddleware = createAuthApi({
   password: process.env.TRAINING_LOG_PASSWORD,
   requirePassword: true,
+  requireHttps: true,
   secureCookie: process.env.TRAINING_LOG_SECURE_COOKIE === 'true',
   trustProxy: process.env.TRAINING_LOG_TRUST_PROXY === 'true',
   allowCrossSiteCookies:

@@ -12,6 +12,7 @@ const defaultLoginLockoutMs = 15 * 60 * 1000
 type AuthAuditOutcome =
   | 'configuration_error'
   | 'failure'
+  | 'insecure_transport'
   | 'invalid_request'
   | 'rate_limited'
   | 'success'
@@ -31,6 +32,7 @@ type AuthConfig = {
   allowLocalOrigins?: boolean
   allowCrossSiteCookies?: boolean
   requirePassword?: boolean
+  requireHttps?: boolean
   trustProxy?: boolean
   loginAttemptLimit?: number
   loginAttemptWindowMs?: number
@@ -77,6 +79,26 @@ const isPasswordRequired = (config: AuthConfig) =>
 
 const isAuthMisconfigured = (config: AuthConfig) =>
   isPasswordRequired(config) && !isAuthEnabled(config)
+
+const isHttpsRequired = (config: AuthConfig) =>
+  config.requireHttps ?? isPasswordRequired(config)
+
+const isSecureRequest = (request: IncomingMessage, config: AuthConfig) => {
+  if ((request.socket as { encrypted?: boolean }).encrypted === true) {
+    return true
+  }
+
+  if (!config.trustProxy) {
+    return false
+  }
+
+  const forwardedProto = request.headers['x-forwarded-proto']
+  const forwardedValue = Array.isArray(forwardedProto)
+    ? forwardedProto[0]
+    : forwardedProto
+
+  return forwardedValue?.split(',')[0]?.trim().toLowerCase() === 'https'
+}
 
 const parseCookies = (request: IncomingMessage) => {
   const cookieHeader = request.headers.cookie ?? ''
@@ -231,6 +253,7 @@ const getCookieFlags = (config: AuthConfig, request: IncomingMessage) =>
     shouldUseCrossSiteCookie(request, config) ? 'SameSite=None' : 'SameSite=Strict',
     'Max-Age=2592000',
     shouldUseCrossSiteCookie(request, config) ||
+    isHttpsRequired(config) ||
     config.secureCookie ||
     process.env.TRAINING_LOG_SECURE_COOKIE === 'true'
       ? 'Secure'
@@ -248,7 +271,12 @@ const getClearAuthCookie = (request: IncomingMessage, config: AuthConfig) =>
       ? 'SameSite=None'
       : 'SameSite=Strict',
     'Max-Age=0',
-    shouldUseCrossSiteCookie(request, config) ? 'Secure' : '',
+    shouldUseCrossSiteCookie(request, config) ||
+    isHttpsRequired(config) ||
+    config.secureCookie ||
+    process.env.TRAINING_LOG_SECURE_COOKIE === 'true'
+      ? 'Secure'
+      : '',
   ]
     .filter(Boolean)
     .join('; ')
@@ -354,6 +382,21 @@ export const createAuthApi =
 
       if (requestUrl.startsWith('/data/')) {
         sendJson(response, 404, { error: 'Not found.' })
+        return
+      }
+
+      if (
+        requestUrl.startsWith('/api/') &&
+        isAuthEnabled(config) &&
+        isHttpsRequired(config) &&
+        !isSecureRequest(request, config)
+      ) {
+        if (requestUrl === '/api/auth/login' && request.method === 'POST') {
+          auditLogin(request, 'insecure_transport')
+        }
+
+        response.setHeader('Upgrade', 'TLS/1.2, HTTP/1.1')
+        sendJson(response, 426, { error: 'HTTPS is required.' })
         return
       }
 

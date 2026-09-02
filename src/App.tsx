@@ -965,6 +965,8 @@ function App() {
         setAuthError(
           response.status === 429
             ? 'Too many login attempts. Try again later.'
+            : response.status === 426
+              ? 'Login requires an HTTPS API address.'
             : response.status === 503
               ? 'Login is unavailable because server authentication is not configured.'
               : 'Incorrect password.',

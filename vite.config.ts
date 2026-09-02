@@ -25,6 +25,7 @@ export default defineConfig(({ mode }) => {
   const authConfig = {
     password: env.TRAINING_LOG_PASSWORD,
     requirePassword: mode !== 'development',
+    requireHttps: mode !== 'development',
     allowLocalOrigins: mode === 'development',
     allowedOrigins: (env.TRAINING_LOG_ALLOWED_ORIGINS ?? '')
       .split(',')

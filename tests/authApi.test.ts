@@ -17,11 +17,15 @@ const createMockRequest = (
   url: string,
   body = '',
   headers: IncomingMessage['headers'] = {},
+  secure = false,
 ) => {
   const request = new EventEmitter() as IncomingMessage
   request.method = method
   request.url = url
   request.headers = headers
+  Object.defineProperty(request, 'socket', {
+    value: { encrypted: secure, remoteAddress: '127.0.0.1' },
+  })
 
   queueMicrotask(() => {
     if (body) {
@@ -140,6 +144,85 @@ test('auth middleware blocks protected APIs when password is configured', async 
   assert.deepEqual(JSON.parse(response.body) as unknown, {
     error: 'Authentication required.',
   })
+})
+
+test('auth middleware rejects production authentication over HTTP', async () => {
+  const auditEvents: AuthAuditEvent[] = []
+  const response = createMockResponse()
+
+  await createAuthApi({
+    password: 'secret',
+    requirePassword: true,
+    requireHttps: true,
+    auditLogger: (event) => auditEvents.push(event),
+  })(
+    createMockRequest(
+      'POST',
+      '/api/auth/login',
+      JSON.stringify({ password: 'secret' }),
+    ),
+    response as unknown as ServerResponse,
+    () => undefined,
+  )
+
+  assert.equal(response.statusCode, 426)
+  assert.equal(response.headers.Upgrade, 'TLS/1.2, HTTP/1.1')
+  assert.deepEqual(JSON.parse(response.body) as unknown, {
+    error: 'HTTPS is required.',
+  })
+  assert.equal(auditEvents[0].outcome, 'insecure_transport')
+})
+
+test('auth middleware accepts direct HTTPS and always sets Secure cookies in production', async () => {
+  const response = createMockResponse()
+
+  await createAuthApi({
+    password: 'secret',
+    requirePassword: true,
+    requireHttps: true,
+    auditLogger: () => undefined,
+  })(
+    createMockRequest(
+      'POST',
+      '/api/auth/login',
+      JSON.stringify({ password: 'secret' }),
+      {},
+      true,
+    ),
+    response as unknown as ServerResponse,
+    () => undefined,
+  )
+
+  assert.equal(response.statusCode, 200)
+  assert.match(String(response.headers['Set-Cookie']), /; Secure/)
+})
+
+test('auth middleware trusts forwarded HTTPS only from configured proxies', async () => {
+  const login = async (trustProxy: boolean) => {
+    const response = createMockResponse()
+
+    await createAuthApi({
+      password: 'secret',
+      requirePassword: true,
+      requireHttps: true,
+      trustProxy,
+      auditLogger: () => undefined,
+    })(
+      createMockRequest(
+        'POST',
+        '/api/auth/login',
+        JSON.stringify({ password: 'secret' }),
+        { 'x-forwarded-proto': 'https' },
+      ),
+      response as unknown as ServerResponse,
+      () => undefined,
+    )
+
+    return response
+  }
+
+  assert.equal((await login(false)).statusCode, 426)
+  assert.equal((await login(true)).statusCode, 200)
 })
 
 test('auth middleware allows local CORS preflight requests', async () => {
