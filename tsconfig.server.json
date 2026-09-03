@@ -20,6 +20,8 @@
     "server.ts",
     "authApi.ts",
     "healthApi.ts",
+    "requestBody.ts",
+    "securityHeaders.ts",
     "settingsFileApi.ts",
     "trainingLogFileApi.ts",
     "trainingLogStorage.ts",

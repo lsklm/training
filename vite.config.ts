@@ -12,6 +12,10 @@ import {
   getBackupRetentionPolicy,
   initializeTrainingLogStorage,
 } from './trainingLogStorage.js'
+import {
+  createSecurityHeadersMiddleware,
+  getAllowedHosts,
+} from './securityHeaders.js'
 
 const dataFilePath = resolve(import.meta.dirname, 'data/training-log.json')
 const settingsFilePath = resolve(import.meta.dirname, 'data/settings.json')
@@ -19,18 +23,13 @@ const settingsFilePath = resolve(import.meta.dirname, 'data/settings.json')
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
-  const previewAllowedHosts = [
-    'training.kuvaja.ee',
-    ...(env.TRAINING_LOG_ALLOWED_HOSTS ?? '')
-      .split(',')
-      .map((host) => host.trim())
-      .filter(Boolean),
-  ]
+  const isProduction = mode !== 'development'
+  const previewAllowedHosts = getAllowedHosts(env, isProduction)
   const authConfig = {
     password: env.TRAINING_LOG_PASSWORD,
-    requirePassword: mode !== 'development',
-    requireHttps: mode !== 'development',
-    allowLocalOrigins: mode === 'development',
+    requirePassword: isProduction,
+    requireHttps: isProduction,
+    allowLocalOrigins: !isProduction,
     allowedOrigins: (env.TRAINING_LOG_ALLOWED_ORIGINS ?? '')
       .split(',')
       .map((origin) => origin.trim())
@@ -43,6 +42,13 @@ export default defineConfig(({ mode }) => {
   const storageOptions = {
     backupRetention: getBackupRetentionPolicy(env),
   }
+  const securityMiddleware = createSecurityHeadersMiddleware({
+    allowInlineScripts: !isProduction,
+    allowedHosts: previewAllowedHosts,
+    enforceAllowedHosts: isProduction,
+    enableHsts: isProduction,
+    trustProxy: authConfig.trustProxy,
+  })
 
   const initializeStorage = () =>
     initializeTrainingLogStorage(
@@ -58,6 +64,7 @@ export default defineConfig(({ mode }) => {
         name: 'training-log-file-api',
         async configureServer(server) {
           await initializeStorage()
+          server.middlewares.use(securityMiddleware)
           server.middlewares.use('/api/health', createHealthApi())
           server.middlewares.use(createAuthApi(authConfig))
           server.middlewares.use(
@@ -72,6 +79,7 @@ export default defineConfig(({ mode }) => {
         },
         async configurePreviewServer(server) {
           await initializeStorage()
+          server.middlewares.use(securityMiddleware)
           server.middlewares.use('/api/health', createHealthApi())
           server.middlewares.use(createAuthApi(authConfig))
           server.middlewares.use(

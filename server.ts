@@ -12,6 +12,11 @@ import {
   getBackupRetentionPolicy,
   initializeTrainingLogStorage,
 } from './trainingLogStorage.js'
+import {
+  createSecurityHeadersMiddleware,
+  getAllowedHosts,
+  validateProductionDeployment,
+} from './securityHeaders.js'
 
 const appDir = process.env.TRAINING_LOG_APP_DIR ?? process.cwd()
 const distDir = resolve(appDir, 'dist')
@@ -62,6 +67,18 @@ const loadEnvFile = () => {
 
 loadEnvFile()
 
+const port = Number.parseInt(
+  process.env.PORT ?? process.env.TRAINING_LOG_PORT ?? '3000',
+  10,
+)
+const host = process.env.HOST ?? process.env.TRAINING_LOG_HOST ?? '127.0.0.1'
+const trustProxy = process.env.TRAINING_LOG_TRUST_PROXY === 'true'
+const allowPublicBind =
+  process.env.TRAINING_LOG_ALLOW_PUBLIC_BIND === 'true'
+const allowedHosts = getAllowedHosts(process.env)
+
+validateProductionDeployment({ host, trustProxy, allowPublicBind })
+
 const storageOptions = {
   backupRetention: getBackupRetentionPolicy(),
 }
@@ -72,20 +89,20 @@ await initializeTrainingLogStorage(
   storageOptions,
 )
 
-const port = Number.parseInt(
-  process.env.PORT ?? process.env.TRAINING_LOG_PORT ?? '3000',
-  10,
-)
-const host = process.env.HOST ?? process.env.TRAINING_LOG_HOST ?? '127.0.0.1'
-
 const authMiddleware = createAuthApi({
   password: process.env.TRAINING_LOG_PASSWORD,
   requirePassword: true,
   requireHttps: true,
   secureCookie: process.env.TRAINING_LOG_SECURE_COOKIE === 'true',
-  trustProxy: process.env.TRAINING_LOG_TRUST_PROXY === 'true',
+  trustProxy,
   allowCrossSiteCookies:
     process.env.TRAINING_LOG_ALLOW_CROSS_SITE_COOKIES === 'true',
+})
+const securityMiddleware = createSecurityHeadersMiddleware({
+  allowedHosts,
+  enforceAllowedHosts: true,
+  enableHsts: true,
+  trustProxy,
 })
 const entriesApi = createTrainingLogFileApi(dataFilePath, storageOptions)
 const backupsApi = createTrainingLogBackupApi(dataFilePath, storageOptions)
@@ -186,6 +203,15 @@ const serveStatic = (
 }
 
 const server = createServer(async (request, response) => {
+  let securityChecksPassed = false
+  securityMiddleware(request, response, () => {
+    securityChecksPassed = true
+  })
+
+  if (!securityChecksPassed) {
+    return
+  }
+
   const pathname = getPathname(request)
 
   if (pathname === '/api/health') {

@@ -5,6 +5,7 @@ import {
   PayloadTooLargeError,
   readLimitedRequestBody,
 } from './requestBody.js'
+import { isRequestSecure } from './securityHeaders.js'
 
 const authCookieName = 'training_log_session'
 const csrfHeaderName = 'x-training-log-csrf-token'
@@ -86,23 +87,6 @@ const isAuthMisconfigured = (config: AuthConfig) =>
 
 const isHttpsRequired = (config: AuthConfig) =>
   config.requireHttps ?? isPasswordRequired(config)
-
-const isSecureRequest = (request: IncomingMessage, config: AuthConfig) => {
-  if ((request.socket as { encrypted?: boolean }).encrypted === true) {
-    return true
-  }
-
-  if (!config.trustProxy) {
-    return false
-  }
-
-  const forwardedProto = request.headers['x-forwarded-proto']
-  const forwardedValue = Array.isArray(forwardedProto)
-    ? forwardedProto[0]
-    : forwardedProto
-
-  return forwardedValue?.split(',')[0]?.trim().toLowerCase() === 'https'
-}
 
 const parseCookies = (request: IncomingMessage) => {
   const cookieHeader = request.headers.cookie ?? ''
@@ -488,7 +472,7 @@ export const createAuthApi =
         requestUrl.startsWith('/api/') &&
         isAuthEnabled(config) &&
         isHttpsRequired(config) &&
-        !isSecureRequest(request, config)
+        !isRequestSecure(request, config.trustProxy === true)
       ) {
         if (requestUrl === '/api/auth/login' && request.method === 'POST') {
           auditLogin(request, 'insecure_transport')

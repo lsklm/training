@@ -106,6 +106,8 @@ TRAINING_LOG_ALLOW_CROSS_SITE_COOKIES=true
 
 The production reverse proxy must terminate HTTPS, replace client-supplied `X-Forwarded-For` and `X-Forwarded-Proto` headers, and forward `X-Forwarded-Proto: https`. Do not enable `TRAINING_LOG_TRUST_PROXY` when the Node server is directly reachable by untrusted clients.
 
+Production responses include a restrictive Content Security Policy, clickjacking and MIME-sniffing protections, a no-referrer policy, disabled camera/location/microphone permissions, and `no-store` caching for APIs. HSTS is sent only when direct TLS or the trusted proxy confirms HTTPS. Unexpected `Host` headers are rejected.
+
 Request and stored-data limits protect the file-backed APIs from excessive memory, CPU, and disk use:
 
 - login bodies: 4 KiB
@@ -139,6 +141,8 @@ Script or PM2 JSON: domeenid/www.kuvaja.ee/training/pm2.json
 ```
 
 The PM2 JSON runs the compiled production server from `.server-dist/server.js`. The server loads `.env`, respects the server-provided `PORT` when available, serves `dist/`, and handles the JSON APIs directly.
+
+The production server requires `TRAINING_LOG_TRUST_PROXY=true` and binds to `127.0.0.1` by default so only a same-host reverse proxy can reach the Node port. It refuses non-loopback `HOST` values unless `TRAINING_LOG_ALLOW_PUBLIC_BIND=true` is explicitly set; that override requires a firewall or private container network that prevents direct client access. Add any deployment hostnames beyond `training.kuvaja.ee` to the comma-separated `TRAINING_LOG_ALLOWED_HOSTS` value.
 
 The server does not need GitHub SSH access. Deployment is sent from your local checkout over `ssh kuvaja`, and preserves `.env`, `data/`, and `node_modules/` on the server.
 
