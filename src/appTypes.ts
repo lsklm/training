@@ -56,6 +56,7 @@ export type UserPreferences = {
   personalBestMode: PersonalBestMode
   personalBestVisibility: Record<string, boolean>
   totalsVisibility: Record<string, boolean>
+  logVisibility: Record<string, boolean>
   chartRange: ChartRange
   chartAggregation: ChartAggregation
   runningTrendRange: RunningTrendRange

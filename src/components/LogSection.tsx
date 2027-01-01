@@ -49,6 +49,8 @@ type LogSectionProps = {
   setLogEndDate: (date: string) => void
   setLogSearch: (search: string) => void
   setLogExerciseFilter: (exerciseKey: string) => void
+  logVisibility: Record<string, boolean>
+  openExerciseSettings: () => void
   openGoalSettings: () => void
   openFilteredRunningGraph: () => void
   startEdit: (entry: TrainingEntry) => void
@@ -153,6 +155,8 @@ function SortIcon({ direction }: { direction: SortDirection | null }) {
   )
 }
 
+const defaultLogSort: LogSort = { key: 'date', direction: 'desc' }
+
 export function LogSection({
   entries,
   totalEntryCount,
@@ -172,6 +176,8 @@ export function LogSection({
   setLogEndDate,
   setLogSearch,
   setLogExerciseFilter,
+  logVisibility,
+  openExerciseSettings,
   openGoalSettings,
   openFilteredRunningGraph,
   startEdit,
@@ -180,22 +186,21 @@ export function LogSection({
   const hasLogDateRange =
     logStartDate !== defaultLogStartDate || logEndDate !== defaultLogEndDate
   const hasLogSearchFilters = Boolean(logSearch.trim() || logExerciseFilter)
-  const distanceTimeExercises = exerciseTypes.filter(
+  const allDistanceTime = exerciseTypes.filter(
     (exercise) => exercise.kind === 'distanceTime',
   )
-  const filterExerciseOptions = [
-    ...distanceTimeExercises,
-    ...getNonRunningExerciseTypes(exerciseTypes).filter(
-      (exercise) => exercise.kind !== 'distanceTime',
-    ),
-  ]
-  const countExercises = getNonRunningExerciseTypes(exerciseTypes).filter(
+  const allCounts = getNonRunningExerciseTypes(exerciseTypes).filter(
     (exercise) => exercise.kind !== 'distanceTime',
   )
-  const [logSort, setLogSort] = useState<LogSort>({
-    key: 'date',
-    direction: 'desc',
-  })
+  const filterExerciseOptions = [...allDistanceTime, ...allCounts]
+  const isVisible = ({ key }: { key: string }) => logVisibility[key] !== false
+  const distanceTimeExercises = allDistanceTime.filter(isVisible)
+  const countExercises = allCounts.filter(isVisible)
+  const [selectedSort, setLogSort] = useState<LogSort>(defaultLogSort)
+  const sortExercise = selectedSort.key.split(':')[1]
+  const logSort = sortExercise && logVisibility[sortExercise] === false
+    ? defaultLogSort
+    : selectedSort
   const [expanded, setExpanded] = useState(
     () => typeof window === 'undefined' || window.innerWidth > 760,
   )
@@ -389,6 +394,18 @@ export function LogSection({
               <path d="M4 19V5" />
               <path d="M4 19h16" />
               <path d="m7 15 3-4 3 2 4-7 3 5" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            className="icon-button log-columns-button"
+            aria-label="Open exercise settings for log columns"
+            title="Choose log columns"
+            onClick={openExerciseSettings}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="3" y="4" width="18" height="16" rx="2" />
+              <path d="M9 4v16M15 4v16" />
             </svg>
           </button>
           {(showOnlyGoalRows || hasLogDateRange || hasLogSearchFilters) && (

@@ -22,6 +22,7 @@ export const defaultUserPreferences: UserPreferences = {
   personalBestMode: 'set',
   personalBestVisibility: {},
   totalsVisibility: {},
+  logVisibility: {},
   chartRange: 30,
   chartAggregation: 'day',
   runningTrendRange: 'all',
@@ -196,6 +197,7 @@ export const normalizeUserPreferences = (
       value.personalBestVisibility,
       fallbackPreferences.personalBestVisibility,
     ),
+    logVisibility: normalizeVisibility(value.logVisibility, {}),
     totalsVisibility: normalizeVisibility(
       value.totalsVisibility,
       fallbackPreferences.totalsVisibility,

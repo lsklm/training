@@ -1279,6 +1279,7 @@ test('settings can save user preference defaults', async () => {
       personalBestMode: 'total',
       personalBestVisibility: {},
       totalsVisibility: {},
+      logVisibility: {},
       chartRange: 7,
       chartAggregation: 'week',
       runningTrendRange: 'year',
@@ -1293,6 +1294,7 @@ test('settings can save user preference defaults', async () => {
       personalBestMode: 'total',
       personalBestVisibility: {},
       totalsVisibility: {},
+      logVisibility: {},
       chartRange: 7,
       chartAggregation: 'week',
       runningTrendRange: 'year',
@@ -1531,6 +1533,26 @@ test('goals filter only uses selected exercise when exercise is selected', async
     assert.equal(getEntryRows().length, 1)
   })
   assert.match(getEntryRows()[0].textContent ?? '', /12 Aug 2026/)
+})
+
+test('log column shortcut lets users hide and restore exercise columns', async () => {
+  const user = userEvent.setup()
+  await renderApp([{ id: 'log-columns', date: '2026-08-12', exercises: { pushUps: { total: 10, sets: [10] } } }])
+
+  for (const visible of [true, false]) {
+    await user.click(screen.getByRole('button', { name: /Open exercise settings/i }))
+    const dialog = within(await screen.findByRole('dialog', { name: /Settings/i }))
+    for (const label of ['Push-ups', 'Running']) {
+      const toggle = dialog.getByLabelText(`Show ${label} in log`) as HTMLInputElement
+      assert.equal(toggle.checked, visible)
+      await user.click(toggle)
+    }
+    await user.click(dialog.getByRole('button', { name: /Save/i }))
+    const header = document.querySelector('#log-panel thead')?.textContent ?? ''
+    assert.equal(header.includes('Push-ups'), !visible)
+    assert.equal(header.includes('Running'), !visible)
+    assert.ok(header.includes('Pull-ups'))
+  }
 })
 
 test('log goal settings shortcut opens settings to goals', async () => {

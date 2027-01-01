@@ -375,6 +375,8 @@
   width: 28%;
 }
 
+.admin-exercise-table th:nth-child(6),
+.admin-exercise-table td:nth-child(6),
 .admin-exercise-table th:nth-child(4),
 .admin-exercise-table td:nth-child(4) {
   width: 48px;
@@ -387,14 +389,14 @@
   text-align: center;
 }
 
-.admin-exercise-table th:nth-child(6),
-.admin-exercise-table td:nth-child(6) {
+.admin-exercise-table th:nth-child(7),
+.admin-exercise-table td:nth-child(7) {
   width: 68px;
   text-align: center;
 }
 
-.admin-exercise-table th:nth-child(7),
-.admin-exercise-table td:nth-child(7) {
+.admin-exercise-table th:nth-child(8),
+.admin-exercise-table td:nth-child(8) {
   width: 48px;
   text-align: center;
 }

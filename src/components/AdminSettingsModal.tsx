@@ -393,14 +393,19 @@ export function AdminSettingsModal({
       const nextTotalsVisibility = {
         ...current.totalsVisibility,
       }
+      const nextLogVisibility = {
+        ...current.logVisibility,
+      }
 
       delete nextPersonalBestVisibility[exerciseKey]
       delete nextTotalsVisibility[exerciseKey]
+      delete nextLogVisibility[exerciseKey]
 
       return {
         ...current,
         personalBestVisibility: nextPersonalBestVisibility,
         totalsVisibility: nextTotalsVisibility,
+        logVisibility: nextLogVisibility,
       }
     })
     setError('')
@@ -535,6 +540,20 @@ export function AdminSettingsModal({
       ...current,
       totalsVisibility: {
         ...current.totalsVisibility,
+        [exerciseKey]: isVisible,
+      },
+    }))
+    setError('')
+  }
+
+  const updateLogVisibility = (
+    exerciseKey: string,
+    isVisible: boolean,
+  ) => {
+    setDraftUserPreferences((current) => ({
+      ...current,
+      logVisibility: {
+        ...current.logVisibility,
         [exerciseKey]: isVisible,
       },
     }))
@@ -885,6 +904,7 @@ export function AdminSettingsModal({
                       <th scope="col">Type</th>
                       <th scope="col">PB</th>
                       <th scope="col">Totals</th>
+                      <th scope="col">Log</th>
                       <th scope="col">Trend</th>
                       <th scope="col">
                         <span className="visually-hidden">Actions</span>
@@ -1004,6 +1024,24 @@ export function AdminSettingsModal({
                             }
                             onChange={(event) =>
                               updateTotalsVisibility(
+                                exercise.key,
+                                event.target.checked,
+                              )
+                            }
+                          />
+                        </td>
+                        <td>
+                          <input
+                            aria-label={`Show ${exercise.label || 'Untitled'} in log`}
+                            className="admin-exercise-checkbox"
+                            type="checkbox"
+                            checked={
+                              draftUserPreferences.logVisibility[
+                                exercise.key
+                              ] !== false
+                            }
+                            onChange={(event) =>
+                              updateLogVisibility(
                                 exercise.key,
                                 event.target.checked,
                               )

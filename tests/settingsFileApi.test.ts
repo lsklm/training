@@ -108,6 +108,7 @@ test('settings API writes validated settings to disk', async () => {
       personalBestMode: 'total',
       personalBestVisibility: { pushUps: false },
       totalsVisibility: { pullUps: false },
+      logVisibility: { pullUps: false },
       chartRange: 7,
       chartAggregation: 'week',
       runningTrendRange: 'year',

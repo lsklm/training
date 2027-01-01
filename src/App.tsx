@@ -464,6 +464,7 @@ const getDefaultUserPreferences = (): UserPreferences => ({
   personalBestMode: 'set',
   personalBestVisibility: {},
   totalsVisibility: {},
+  logVisibility: {},
   chartRange: 30,
   chartAggregation: 'day',
   runningTrendRange: 'all',
@@ -557,6 +558,17 @@ const getStoredUserPreferences = (): UserPreferences => {
               ),
             )
           : defaultPreferences.totalsVisibility,
+      logVisibility:
+        typeof candidate.logVisibility === 'object' &&
+        candidate.logVisibility !== null &&
+        !Array.isArray(candidate.logVisibility)
+          ? Object.fromEntries(
+              Object.entries(candidate.logVisibility).filter(
+                (entry): entry is [string, boolean] =>
+                  typeof entry[1] === 'boolean',
+              ),
+            )
+          : defaultPreferences.logVisibility,
       chartRange: isChartRange(candidate.chartRange)
         ? candidate.chartRange
         : defaultPreferences.chartRange,
@@ -1788,6 +1800,8 @@ function App() {
         setLogEndDate={updateLogEndDate}
         setLogSearch={setLogSearch}
         setLogExerciseFilter={setLogExerciseFilter}
+        logVisibility={userPreferences.logVisibility}
+        openExerciseSettings={() => startAdmin('exercises')}
         openGoalSettings={() => startAdmin('goals')}
         openFilteredRunningGraph={startFilteredGraph}
         startEdit={startEdit}
