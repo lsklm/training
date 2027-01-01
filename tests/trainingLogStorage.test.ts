@@ -62,13 +62,7 @@ test('storage initialization restricts existing data and backup permissions', as
       chmod(unrelatedFilePath, 0o666),
     ])
 
-    await initializeTrainingLogStorage(dataFilePath, settingsFilePath, {
-      backupRetention: {
-        maxCount: 50,
-        maxAgeMs: 90 * 24 * 60 * 60 * 1000,
-        now: () => Date.parse('2026-09-02T00:00:00.000Z'),
-      },
-    })
+    await initializeTrainingLogStorage(dataFilePath, settingsFilePath)
 
     assert.equal(await getMode(dataDirectory), 0o700)
     assert.equal(await getMode(backupDirectory), 0o700)
@@ -97,14 +91,14 @@ test('atomic writes and backups create private files and directories', async () 
   })
 })
 
-test('backup retention removes backups beyond age and count limits', async () => {
+test('backup retention keeps old backups until the count limit is exceeded', async () => {
   await withTempDirectory(async (tempDir) => {
     const dataFilePath = join(tempDir, 'data', 'training-log.json')
     const backupDirectory = join(tempDir, 'data', 'backups')
     const backupFileNames = [
       'training-log-20260831090000000-manual.json',
       'training-log-20260815090000000-import.json',
-      'training-log-20260701090000000-clear.json',
+      'training-log-20100701090000000-clear.json',
     ]
 
     await mkdir(backupDirectory, { recursive: true })
@@ -115,31 +109,8 @@ test('backup retention removes backups beyond age and count limits', async () =>
     )
     await writeFile(join(backupDirectory, 'keep-me.txt'), 'unrelated')
 
-    const removedByAge = await pruneBackups(dataFilePath, {
-      maxCount: 10,
-      maxAgeMs: 30 * 24 * 60 * 60 * 1000,
-      now: () => Date.parse('2026-09-02T00:00:00.000Z'),
-    })
-
-    assert.equal(removedByAge, 1)
-    await Promise.all([
-      writeFile(
-        join(backupDirectory, 'training-log-20260810090000000-delete.json'),
-        '[]',
-      ),
-      writeFile(
-        join(backupDirectory, 'training-log-20260805090000000-clear.json'),
-        '[]',
-      ),
-    ])
-
-    const removedByCount = await pruneBackups(dataFilePath, {
-      maxCount: 2,
-      maxAgeMs: 365 * 24 * 60 * 60 * 1000,
-      now: () => Date.parse('2026-09-02T00:00:00.000Z'),
-    })
-
-    assert.equal(removedByCount, 2)
+    assert.equal(await pruneBackups(dataFilePath), 0)
+    assert.equal(await pruneBackups(dataFilePath, { maxCount: 2 }), 1)
     assert.deepEqual((await readdir(backupDirectory)).sort(), [
       'keep-me.txt',
       'training-log-20260815090000000-import.json',
@@ -156,18 +127,15 @@ test('backup retention environment values require positive integers', () => {
     }),
     {
       maxCount: 12,
-      maxAgeMs: 45 * 24 * 60 * 60 * 1000,
     },
   )
 
   assert.deepEqual(
     getBackupRetentionPolicy({
       TRAINING_LOG_BACKUP_MAX_COUNT: '0',
-      TRAINING_LOG_BACKUP_MAX_AGE_DAYS: 'invalid',
     }),
     {
       maxCount: 50,
-      maxAgeMs: 90 * 24 * 60 * 60 * 1000,
     },
   )
 })

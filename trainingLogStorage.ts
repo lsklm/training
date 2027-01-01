@@ -24,8 +24,6 @@ export type TrainingLogBackup = {
 
 export type BackupRetentionPolicy = {
   maxCount: number
-  maxAgeMs: number
-  now?: () => number
 }
 
 export type TrainingLogStorageOptions = {
@@ -35,12 +33,9 @@ export type TrainingLogStorageOptions = {
 const privateDirectoryMode = 0o700
 const privateFileMode = 0o600
 const defaultBackupMaxCount = 50
-const defaultBackupMaxAgeDays = 90
-const millisecondsPerDay = 24 * 60 * 60 * 1000
 
 export const defaultBackupRetentionPolicy: BackupRetentionPolicy = {
   maxCount: defaultBackupMaxCount,
-  maxAgeMs: defaultBackupMaxAgeDays * millisecondsPerDay,
 }
 
 const parseRetentionLimit = (value: string | undefined, fallback: number) => {
@@ -55,11 +50,6 @@ export const getBackupRetentionPolicy = (
     environment.TRAINING_LOG_BACKUP_MAX_COUNT,
     defaultBackupMaxCount,
   ),
-  maxAgeMs:
-    parseRetentionLimit(
-      environment.TRAINING_LOG_BACKUP_MAX_AGE_DAYS,
-      defaultBackupMaxAgeDays,
-    ) * millisecondsPerDay,
 })
 
 const getBackupTimestamp = () =>
@@ -102,18 +92,13 @@ export const pruneBackups = async (
   policy: BackupRetentionPolicy = defaultBackupRetentionPolicy,
 ) => {
   const backups = await listBackups(dataFilePath)
-  const cutoff = (policy.now ?? Date.now)() - Math.max(1, policy.maxAgeMs)
-  const maxCount = Math.max(1, Math.floor(policy.maxCount))
-  const expiredBackups = backups.filter(
-    (backup, index) =>
-      index >= maxCount || Date.parse(backup.createdAt) < cutoff,
-  )
+  const excessBackups = backups.slice(Math.max(1, policy.maxCount))
 
   await Promise.all(
-    expiredBackups.map((backup) => deleteBackup(dataFilePath, backup.fileName)),
+    excessBackups.map((backup) => deleteBackup(dataFilePath, backup.fileName)),
   )
 
-  return expiredBackups.length
+  return excessBackups.length
 }
 
 export const initializeTrainingLogStorage = async (
